@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { squareName, parseSquare, isWhitePiece, type Board as BoardMap } from '../lib/fen'
 
 export type HintKind = 'dot' | 'cap' | 'move-only' | 'cap-only' | 'both' | 'reach'
@@ -28,7 +28,28 @@ export interface BoardProps {
   maxWidth?: number | string
   coordinates?: boolean
   overlay?: React.ReactNode
+  /** let the user draw arrows / highlight squares (right-click drag, or double-click then drag) */
+  drawable?: boolean
 }
+
+type Arrow = { from: string; to: string; color?: string }
+
+/** chess.com-style annotation colours: plain, Shift, Ctrl/Cmd, Alt */
+export const ANNOTATION_COLORS = {
+  default: 'rgba(240, 160, 40, 0.85)',
+  shift: 'rgba(110, 190, 70, 0.85)',
+  ctrl: 'rgba(225, 65, 55, 0.85)',
+  alt: 'rgba(60, 140, 235, 0.85)',
+}
+
+function annotationColor(e: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean; altKey: boolean }): string {
+  if (e.altKey) return ANNOTATION_COLORS.alt
+  if (e.ctrlKey || e.metaKey) return ANNOTATION_COLORS.ctrl
+  if (e.shiftKey) return ANNOTATION_COLORS.shift
+  return ANNOTATION_COLORS.default
+}
+
+interface DrawState { from: string; to: string; color: string }
 
 interface DragState { from: string; ch: string; x: number; y: number; size: number; moved: boolean }
 
@@ -41,10 +62,18 @@ export function Board(p: BoardProps) {
   const dragRef = useRef<DragState | null>(null)
   dragRef.current = drag
   const suppressClick = useRef(false)
+  const uid = useId().replace(/:/g, '')
+  const [userArrows, setUserArrows] = useState<Arrow[]>([])
+  const [userMarks, setUserMarks] = useState<Record<string, string>>({})
+  const [drawing, setDrawing] = useState<DrawState | null>(null)
+  const drawRef = useRef<DrawState | null>(null)
+  drawRef.current = drawing
+  const clearTimer = useRef<number | null>(null)
 
-  // clear selection if the position changes under us
+  // clear selection (and the user's annotations) if the position changes under us
   const boardKey = useMemo(() => JSON.stringify(board), [board])
   useEffect(() => { setSelected(null) }, [boardKey, p.dests])
+  useEffect(() => { setUserArrows([]); setUserMarks({}) }, [boardKey])
 
   const squares = useMemo(() => {
     const out: { sq: string; light: boolean; f: number; r: number }[] = []
@@ -88,7 +117,29 @@ export function Board(p: BoardProps) {
     return false
   }
 
+  const startDrawing = (e: React.PointerEvent, sq: string) => {
+    if (clearTimer.current) { clearTimeout(clearTimer.current); clearTimer.current = null }
+    setSelected(null)
+    setDrag(null)
+    setDrawing({ from: sq, to: sq, color: annotationColor(e) })
+  }
+
   const onPointerDown = (e: React.PointerEvent, sq: string) => {
+    if (p.drawable) {
+      // right button, or the second press of a double-click, draws an annotation
+      if (e.button === 2 || (e.button === 0 && e.detail >= 2)) {
+        e.preventDefault()
+        startDrawing(e, sq)
+        return
+      }
+      // a plain click clears annotations (delayed, so a double-click can keep drawing)
+      if (e.button === 0 && (userArrows.length || Object.keys(userMarks).length)) {
+        if (clearTimer.current) clearTimeout(clearTimer.current)
+        clearTimer.current = window.setTimeout(() => {
+          setUserArrows([]); setUserMarks({}); clearTimer.current = null
+        }, 300)
+      }
+    }
     if (e.button !== 0) return
     if (!p.freeEdit && selected && selected !== sq && p.dests?.[selected]?.includes(sq)) {
       if (tryMove(selected, sq)) { setSelected(null); return }
@@ -130,28 +181,73 @@ export function Board(p: BoardProps) {
     return () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up) }
   }, [drag !== null, squareAt]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  useEffect(() => {
+    if (!drawing) return
+    const move = (e: PointerEvent) => {
+      const d = drawRef.current
+      const to = squareAt(e.clientX, e.clientY)
+      if (d && to && to !== d.to) setDrawing({ ...d, to })
+    }
+    const up = () => {
+      const d = drawRef.current
+      setDrawing(null)
+      if (!d) return
+      suppressClick.current = true
+      setTimeout(() => { suppressClick.current = false }, 0)
+      if (d.from === d.to) {
+        setUserMarks((m) => {
+          const n = { ...m }
+          if (n[d.from] === d.color) delete n[d.from]
+          else n[d.from] = d.color
+          return n
+        })
+      } else {
+        setUserArrows((as) => {
+          const i = as.findIndex((a) => a.from === d.from && a.to === d.to)
+          if (i >= 0 && as[i].color === d.color) return as.filter((_, j) => j !== i)
+          return [...as.filter((_, j) => j !== i), { from: d.from, to: d.to, color: d.color }]
+        })
+      }
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    return () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up) }
+  }, [drawing !== null, squareAt]) // eslint-disable-line react-hooks/exhaustive-deps
+
   const targets = selected && !p.freeEdit ? (p.dests?.[selected] ?? []) : []
 
-  const arrowEls = (p.arrows ?? []).map((a, i) => {
+  const cx = (f: number) => (orientation === 'white' ? f : W - 1 - f) + 0.5
+  const cy = (r: number) => (orientation === 'white' ? H - 1 - r : r) + 0.5
+  const renderArrow = (a: Arrow, key: string, opacity = 1) => {
     const [ff, fr] = parseSquare(a.from)
     const [tf, tr] = parseSquare(a.to)
-    const cx = (f: number) => (orientation === 'white' ? f : W - 1 - f) + 0.5
-    const cy = (r: number) => (orientation === 'white' ? H - 1 - r : r) + 0.5
     const x1 = cx(ff), y1 = cy(fr), x2 = cx(tf), y2 = cy(tr)
-    const len = Math.hypot(x2 - x1, y2 - y1) || 1
-    const ex = x2 - ((x2 - x1) / len) * 0.3, ey = y2 - ((y2 - y1) / len) * 0.3
+    const dx = x2 - x1, dy = y2 - y1
+    const knight = (Math.abs(dx) === 1 && Math.abs(dy) === 2) || (Math.abs(dx) === 2 && Math.abs(dy) === 1)
+    // knight moves are drawn as an L: along the long leg first, then the short one
+    const corner = knight ? (Math.abs(dx) > Math.abs(dy) ? [x2, y1] : [x1, y2]) : null
+    const [sx, sy] = corner ?? [x1, y1]
+    const len = Math.hypot(x2 - sx, y2 - sy) || 1
+    const ex = x2 - ((x2 - sx) / len) * 0.3, ey = y2 - ((y2 - sy) / len) * 0.3
     const color = a.color ?? 'rgba(60,140,240,.75)'
+    const id = `ah-${uid}-${key}`
+    const d = corner ? `M${x1},${y1} L${corner[0]},${corner[1]} L${ex},${ey}` : `M${x1},${y1} L${ex},${ey}`
     return (
-      <g key={i}>
+      <g key={key} opacity={opacity}>
         <defs>
-          <marker id={`ah${i}`} markerWidth="3" markerHeight="3" refX="1.5" refY="1.5" orient="auto">
+          <marker id={id} markerWidth="3" markerHeight="3" refX="1.5" refY="1.5" orient="auto">
             <path d="M0,0 L3,1.5 L0,3 z" fill={color} />
           </marker>
         </defs>
-        <line x1={x1} y1={y1} x2={ex} y2={ey} stroke={color} strokeWidth={0.16} strokeLinecap="round" markerEnd={`url(#ah${i})`} />
+        <path d={d} fill="none" stroke={color} strokeWidth={0.16} strokeLinecap="round" strokeLinejoin="round" markerEnd={`url(#${id})`} />
       </g>
     )
-  })
+  }
+  const arrowEls = [
+    ...(p.arrows ?? []).map((a, i) => renderArrow(a, `p${i}`)),
+    ...userArrows.map((a, i) => renderArrow(a, `u${i}`)),
+    ...(drawing && drawing.to !== drawing.from ? [renderArrow(drawing, 'draw', 0.6)] : []),
+  ]
 
   return (
     <div
@@ -187,6 +283,7 @@ export function Board(p: BoardProps) {
               if (data) p.onExternalDrop!(sq, data)
             } : undefined}
           >
+            {userMarks[sq] && <span className="umark" style={{ background: userMarks[sq] }} />}
             {ch && p.renderPiece(ch, `piece${drag?.moved && drag.from === sq ? ' dragging-src' : ''}`)}
             {hint && <span className={`hint ${hint === 'dot' ? '' : hint}`} />}
             {p.badges?.[sq] && <span className="sq-badge">{p.badges[sq]}</span>}

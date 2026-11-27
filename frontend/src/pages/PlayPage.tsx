@@ -253,7 +253,7 @@ export default function PlayPage() {
             {strip(orientation === 'white' ? 'black' : 'white')}
             <Board
               width={W} height={H} board={board} orientation={orientation}
-              renderPiece={renderPiece} dests={dests} onMove={onMove}
+              renderPiece={renderPiece} dests={dests} onMove={onMove} drawable
               lastMove={lastMove} check={checkSq} arrows={bestArrow} overlay={promoOverlay}
               badges={game?.review && lastRec?.classification && lastMove ? { [lastMove[1]]: <MoveClassIcon c={lastRec.classification} /> } : undefined}
             />
@@ -295,6 +295,10 @@ export default function PlayPage() {
                 Move classification (brilliant, best, blunder…)
                 {game?.review && game.reviewPending > 0 && <span className="muted">· analysing {game.reviewPending} position{game.reviewPending > 1 ? 's' : ''}…</span>}
               </label>
+              <div className="small muted">
+                Draw arrows: right-click and drag, or double-click and drag. Right-click (or double-click) a square to highlight it.
+                Hold Shift, Ctrl/⌘ or Alt for green, red or blue. Click the board to clear.
+              </div>
               {game?.eval && (
                 <div className="small muted mono">
                   {formatScore(game.eval.score)} · depth {game.eval.depth} · {(game.eval.nodes / 1000).toFixed(0)}k nodes

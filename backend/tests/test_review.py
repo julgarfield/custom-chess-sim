@@ -57,12 +57,20 @@ def test_great_only_good_move():
 
 
 def test_brilliant_sacrifice():
-    # best move that gives up 3 pawns of material in the expected line while staying better
-    c = classify("e2e4", "white", ev(cp=150), ev(cp=160), material_before=0.0, material_after_line=-3.0)
+    # best move that gives up 3 pawns of material while staying better
+    c = classify("e2e4", "white", ev(cp=150), ev(cp=160), sacrifice=3.0)
     assert c["label"] == "brilliant"
-    # same sacrifice in an already totally won position is just "best"
-    c = classify("e2e4", "white", ev(cp=2000), ev(cp=2000), material_before=0.0, material_after_line=-3.0)
+    # a pawn is not enough material to count as a sacrifice
+    assert classify("e2e4", "white", ev(cp=150), ev(cp=160), sacrifice=1.0)["label"] == "best"
+    # winning anyway (the second-best move also keeps a won game): just "best"
+    won = {"cp": 1800, "mate": None}
+    c = classify("e2e4", "white", ev(cp=2000, second=won), ev(cp=2000), sacrifice=3.0)
     assert c["label"] == "best"
+    # ...but a sacrifice that forces mate is brilliant even in a winning position
+    c = classify("e2e4", "white", ev(mate=3, second={"cp": None, "mate": 5}), ev(mate=2), sacrifice=9.0)
+    assert c["label"] == "brilliant"
+    # a sacrifice that loses the advantage is not brilliant
+    assert classify("d2d4", "white", ev(cp=100), ev(cp=-200, best="x"), sacrifice=3.0)["label"] != "brilliant"
 
 
 def test_material_balance_with_custom_piece():
@@ -119,3 +127,49 @@ def test_game_accuracy_per_side():
     acc = game_accuracy([50, 90, 90], "black")
     assert acc["black"] < 30 and acc["white"] == 100.0
     assert game_accuracy([50], "white") == {"white": None, "black": None}
+
+
+async def _review(fen, moves):
+    config.ensure_dirs()
+    gm = GameManager()
+    cv = compile_variant(VariantSpec(), STANDARD_BY_ID.get)
+    g = await gm.create(cv, PlayerConfig(), PlayerConfig(), start_fen=fen, analysis=False, review=True)
+    try:
+        for m in moves:
+            await gm.move(g.id, m)
+        for _ in range(300):
+            if g.review_pending() == 0:
+                break
+            await asyncio.sleep(0.1)
+        return [m["classification"]["label"] for m in g.to_dict()["moves"]]
+    finally:
+        await gm.shutdown()
+
+
+@pytest.mark.skipif(config.engine_path() is None, reason="engine not installed")
+async def test_smothered_mate_queen_sacrifice_is_brilliant():
+    labels = await _review("5r1k/6pp/7N/3Q4/8/8/8/6K1 w - - 0 1", ["d5g8", "f8g8", "h6f7"])
+    assert labels == ["brilliant", "forced", "best"]
+
+
+@pytest.mark.skipif(config.engine_path() is None, reason="engine not installed")
+async def test_legal_mate_queen_offer_is_brilliant():
+    # Nxe5 leaves the queen capturable (it was shielded by the pinned knight); taking it loses
+    labels = await _review("r2qkbnr/ppp2ppp/2np4/4p2b/2B1P3/2N2N1P/PPPP1PP1/R1BQK2R w KQkq - 1 6",
+                           ["f3e5", "h5d1", "c4f7", "e8e7", "c3d5"])
+    assert labels[0] == "brilliant" and labels[1] == "blunder" and labels[-1] == "best"
+
+
+def test_offered_sacrifice_detection():
+    from chesslab import rules  # noqa: F401  (pyffish)
+    from chesslab.review import offered_sacrifice
+    letters = {l: STANDARD_BY_ID[i] for l, i in
+               {"p": "pawn", "n": "knight", "b": "bishop", "r": "rook", "q": "queen", "k": "king"}.items()}
+    vals = piece_values(letters)
+    before = "r2qkbnr/ppp2ppp/2np4/4p2b/2B1P3/2N2N1P/PPPP1PP1/R1BQK2R w KQkq - 1 6"
+    after = "r2qkbnr/ppp2ppp/2np4/4N2b/2B1P3/2N4P/PPPP1PP1/R1BQK2R b KQkq - 0 6"
+    assert offered_sacrifice("chess", before, "f3e5", after, vals, 8, 8, "white") > 5  # queen for bishop after Kxd1, minus the e5 pawn
+    # a quiet developing move offers nothing
+    start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+    after2 = "rnbqkbnr/pppppppp/8/8/8/5N2/PPPPPPPP/RNBQKB1R b KQkq - 1 1"
+    assert offered_sacrifice("chess", start, "g1f3", after2, vals, 8, 8, "white") == 0

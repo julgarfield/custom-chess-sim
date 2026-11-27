@@ -7,8 +7,9 @@ line in the position before the move and the position after it.
 | class       | rule (wp = winning probability of the mover, 0..1)                         |
 |-------------|-----------------------------------------------------------------------------|
 | forced      | the only legal move                                                         |
-| brilliant   | best (or ~best) move that sacrifices material (≥ 2 pawns after the expected |
-|             | replies) and leaves the mover not worse, when the game was not already won  |
+| brilliant   | best (or ~best) move that gives up or offers ≥ 2 pawns of material (lost in |
+|             | the expected line, or left capturable), leaves the mover not worse, and     |
+|             | either forces mate or the mover would not have been winning without it      |
 | great       | best move, and the second-best move would lose ≥ 0.15 wp (only good move)   |
 | best        | the engine's top move, or a move losing < 0.5% wp                            |
 | excellent   | loss ≤ 2%                                                                    |
@@ -91,12 +92,61 @@ def material_balance(fen: str, width: int, height: int, values: dict[str, float]
     return total
 
 
-def classify(move: str, mover: str, before: PositionEval, after: PositionEval,
-             material_before: Optional[float] = None, material_after_line: Optional[float] = None) -> dict:
+def offered_sacrifice(variant: str, fen_before: str, move: str, fen_after: str, values: dict[str, float],
+                      width: int, height: int, mover: str) -> float:
+    """Material (pawns) the mover puts en prise with ``move``, whether or not the opponent takes it.
+
+    For every opponent capture available after the move that targets the moved piece's square or a
+    square that was *not* capturable before the move (e.g. a queen unpinned by moving a knight), play
+    the capture and the mover's best one-move recapture, and measure the mover's net material loss
+    against the position before the move. Returns the largest such loss (0 if none).
+    """
+    from . import rules  # local import: rules imports pyffish
+
+    _, dest, _ = _uci_squares(move)
+    base = material_balance(fen_before, width, height, values, mover)
+
+    # squares the opponent could already capture before the move (null-move view of fen_before)
+    parts = fen_before.split()
+    already: set[str] = set()
+    newness_known = False
+    if len(parts) >= 4:
+        parts[1] = "b" if parts[1] == "w" else "w"
+        parts[3] = "-"
+        null_fen = " ".join(parts)
+        if rules.validate_fen(variant, null_fen) is None:
+            newness_known = True
+            for m in rules.legal_moves(variant, null_fen, []):
+                if rules.is_capture(variant, null_fen, m):
+                    already.add(_uci_squares(m)[1])
+
+    worst = 0.0
+    for cap in rules.legal_moves(variant, fen_after, []):
+        if not rules.is_capture(variant, fen_after, cap):
+            continue
+        target = _uci_squares(cap)[1]
+        if target != dest and (not newness_known or target in already):
+            continue
+        fen_cap = rules.get_fen(variant, fen_after, [cap])
+        best = material_balance(fen_cap, width, height, values, mover)
+        for reply in rules.legal_moves(variant, fen_cap, []):
+            if rules.is_capture(variant, fen_cap, reply):
+                fen_rep = rules.get_fen(variant, fen_cap, [reply])
+                best = max(best, material_balance(fen_rep, width, height, values, mover))
+        worst = max(worst, base - best)
+    return worst
+
+
+def _uci_squares(move: str) -> tuple[str, str, str]:
+    from .fen import parse_uci
+    return parse_uci(move)
+
+
+def classify(move: str, mover: str, before: PositionEval, after: PositionEval, sacrifice: float = 0.0) -> dict:
     """Classify ``move`` played by ``mover`` from position ``before`` into position ``after``.
 
-    ``material_before`` / ``material_after_line`` (mover's material balance before the move and
-    after the expected replies) enable brilliant detection.
+    ``sacrifice`` is the material (in pawns) the move gives up or offers; it enables brilliant
+    detection (see the module docstring for the rules).
     """
     sign = 1 if mover == "white" else -1
 
@@ -114,9 +164,14 @@ def classify(move: str, mover: str, before: PositionEval, after: PositionEval,
 
     if is_best or loss < THRESHOLDS[0][0]:
         label = "best"
-        if (material_before is not None and material_after_line is not None
-                and material_before - material_after_line >= SACRIFICE_PAWNS
-                and wp_after >= 0.45 and wp_before < 0.95 and loss < 0.02):
+        # did the sacrifice deliver/keep a forced mate for the mover?
+        mates = (after.terminal_wp_white is not None and mover_wp(after.terminal_wp_white) == 1.0) or \
+            (after.score is not None and after.score.get("mate") is not None and after.score["mate"] * sign > 0)
+        # would the mover have been (almost) winning anyway without the sacrifice?
+        alt = mover_wp(wp_white(before.second)) if before.second is not None else wp_before
+        winning_anyway = alt >= 0.95
+        if (sacrifice >= SACRIFICE_PAWNS and wp_after >= 0.45 and (is_best or loss < 0.02)
+                and ((mates and is_best) or not winning_anyway)):
             label = "brilliant"
         elif is_best and before.second is not None:
             gap = wp_before - mover_wp(wp_white(before.second))

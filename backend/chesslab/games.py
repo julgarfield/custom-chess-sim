@@ -493,7 +493,14 @@ class GameManager:
             except Exception:
                 fen_line = rec.fen
             mat_line = review.material_balance(fen_line, W, H, values, rec.color)
-            c = review.classify(rec.uci, rec.color, before, after, mat_before, mat_line)
+            sacrifice = mat_before - mat_line
+            if sacrifice < review.SACRIFICE_PAWNS:
+                try:
+                    sacrifice = max(sacrifice, review.offered_sacrifice(
+                        g.variant.key, fen_before, rec.uci, rec.fen, values, W, H, rec.color))
+                except Exception:
+                    pass
+            c = review.classify(rec.uci, rec.color, before, after, sacrifice)
             c["accuracy"] = round(review.move_accuracy(c["wpBefore"] * 100, c["wpAfter"] * 100), 1)
             if before.best:
                 try:

@@ -152,7 +152,7 @@ position after it.
 | Label | Rule |
 |---|---|
 | Forced □ | the only legal move |
-| Brilliant !! | best (or nearly best) move that gives up ≥ 2 pawns of material in the expected line, leaves the mover not worse, and the game was not already won |
+| Brilliant !! | best (or nearly best) move that gives up ≥ 2 pawns of material, either lost in the expected line or left capturable (offering a piece the opponent shouldn't take counts too). It must leave the mover not worse, and either force mate or be needed: you wouldn't have been winning anyway with the second-best move |
 | Great ! | the engine's best move when the second-best move would lose ≥ 15% winning chance |
 | Best ★ | the engine's top move, or a loss < 0.5% |
 | Excellent / Good | loss ≤ 2% / ≤ 5% |

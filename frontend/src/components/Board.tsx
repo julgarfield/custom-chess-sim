@@ -23,6 +23,8 @@ export interface BoardProps {
   hints?: Record<string, HintKind>
   marks?: string[]
   arrows?: { from: string; to: string; color?: string }[]
+  /** small overlay (e.g. a move-classification icon) in the top-right corner of a square */
+  badges?: Record<string, React.ReactNode>
   maxWidth?: number | string
   coordinates?: boolean
   overlay?: React.ReactNode
@@ -187,6 +189,7 @@ export function Board(p: BoardProps) {
           >
             {ch && p.renderPiece(ch, `piece${drag?.moved && drag.from === sq ? ' dragging-src' : ''}`)}
             {hint && <span className={`hint ${hint === 'dot' ? '' : hint}`} />}
+            {p.badges?.[sq] && <span className="sq-badge">{p.badges[sq]}</span>}
             {showFile && <span className="coord file">{sq[0]}</span>}
             {showRank && <span className="coord rank">{sq.slice(1)}</span>}
           </div>

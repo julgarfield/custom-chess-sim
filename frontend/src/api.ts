@@ -63,12 +63,12 @@ export const api = {
   savePosition: (p: SavedPosition) => request<SavedPosition>('POST', '/positions', p),
   deletePosition: (id: string) => request('DELETE', `/positions/${id}`),
 
-  newGame: (body: { variant?: VariantSpec; variantId?: string; fen?: string; white: PlayerConfig; black: PlayerConfig; analysis: boolean }) =>
+  newGame: (body: { variant?: VariantSpec; variantId?: string; fen?: string; white: PlayerConfig; black: PlayerConfig; analysis: boolean; review?: boolean }) =>
     request<GameState>('POST', '/games', body),
   game: (id: string) => request<GameState>('GET', `/games/${id}`),
   move: (id: string, uci: string) => request<GameState>('POST', `/games/${id}/move`, { uci }),
   gameAction: (id: string, action: 'undo' | 'redo' | 'restart' | 'stop' | 'force') => request<GameState>('POST', `/games/${id}/${action}`),
-  patchGame: (id: string, body: Partial<{ white: PlayerConfig; black: PlayerConfig; paused: boolean; analysis: boolean }>) =>
+  patchGame: (id: string, body: Partial<{ white: PlayerConfig; black: PlayerConfig; paused: boolean; analysis: boolean; review: boolean }>) =>
     request<GameState>('PATCH', `/games/${id}`, body),
   pgn: (id: string) => request<string>('GET', `/games/${id}/pgn`),
 

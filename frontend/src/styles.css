@@ -222,3 +222,13 @@ table.data tr:hover td { background: #1f232a; }
 .empty { color: var(--muted); text-align: center; padding: 30px 10px; }
 details > summary { cursor: pointer; color: var(--muted); }
 pre.ini { background: #0f1114; border: 1px solid var(--border); border-radius: 6px; padding: 10px; overflow: auto; max-height: 260px; font-size: 12px; margin: 0; }
+
+/* move classification */
+.mclass { display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; color: #fff;
+  font-weight: 800; line-height: 1; letter-spacing: -0.04em; flex: none; box-shadow: 0 1px 2px rgba(0,0,0,.45); vertical-align: middle; }
+.sq-badge { position: absolute; top: -6%; right: -6%; width: 38%; height: 38%; z-index: 3; pointer-events: auto; display: flex; }
+.sq-badge .mclass { width: 100% !important; height: 100% !important; }
+.movelist .mv { display: flex; align-items: center; gap: 5px; }
+.class-summary { display: grid; grid-template-columns: 1fr auto auto; gap: 3px 14px; font-size: 13px; align-items: center; }
+.class-summary .lbl { display: flex; align-items: center; gap: 7px; }
+.class-summary .n { text-align: right; font-variant-numeric: tabular-nums; min-width: 22px; }

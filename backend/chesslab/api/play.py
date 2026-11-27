@@ -47,6 +47,7 @@ class NewGame(BaseModel):
     white: PlayerConfig = PlayerConfig()
     black: PlayerConfig = PlayerConfig(kind="engine")
     analysis: bool = True
+    review: bool = False
 
 
 def _game(gid: str):
@@ -76,7 +77,7 @@ async def new_game(body: NewGame):
     spec = spec or VariantSpec(name="Standard chess")
     cv = await asyncio.to_thread(compile_or_422, spec)
     try:
-        g = await state().games.create(cv, body.white, body.black, body.fen or None, body.analysis)
+        g = await state().games.create(cv, body.white, body.black, body.fen or None, body.analysis, body.review)
     except ValueError as e:
         raise HTTPException(400, str(e))
     return g.to_dict()
@@ -109,11 +110,12 @@ class GamePatch(BaseModel):
     black: Optional[PlayerConfig] = None
     paused: Optional[bool] = None
     analysis: Optional[bool] = None
+    review: Optional[bool] = None
 
 
 @router.patch("/games/{gid}")
 async def patch_game(gid: str, body: GamePatch):
-    return await _guard(state().games.update(gid, body.white, body.black, body.paused, body.analysis))
+    return await _guard(state().games.update(gid, body.white, body.black, body.paused, body.analysis, body.review))
 
 
 @router.get("/games/{gid}/pgn", response_class=PlainTextResponse)

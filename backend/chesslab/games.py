@@ -15,7 +15,7 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 
-from . import config, rules
+from . import config, review, rules
 from .engine.uci import EngineError, SearchInfo, UciEngine
 from .fen import parse_fen, parse_uci
 from .models import EngineSettings
@@ -55,6 +55,7 @@ class GameSession:
     paused: bool = False
     analysis: bool = True
     analysis_ms: int = 2000
+    review: bool = False  # move classification (brilliant ... blunder)
     version: int = 0
     error: Optional[str] = None
     created: float = field(default_factory=time.time)
@@ -68,6 +69,11 @@ class GameSession:
     analysis_task: Optional[asyncio.Task] = None
     thinking: bool = False
     status: rules.GameStatus = field(default_factory=rules.GameStatus)
+    reviewer: Optional[UciEngine] = None
+    review_task: Optional[asyncio.Task] = None
+    # keyed by the move prefix ("e2e4|e7e5"): survives undo/redo because the start FEN is fixed
+    review_evals: dict[str, review.PositionEval] = field(default_factory=dict)
+    review_classes: dict[str, dict] = field(default_factory=dict)
 
     # ------------------------------------------------------------------ queries
     @property
@@ -88,6 +94,10 @@ class GameSession:
     def refresh_status(self) -> None:
         self.status = rules.status(self.variant.key, self.start_fen, self.moves, self.variant.spec.rules.nMoveRule)
 
+    def review_pending(self) -> int:
+        mv = self.moves
+        return sum(1 for p in range(len(mv) + 1) if review_key(mv[:p]) not in self.review_evals)
+
     def to_dict(self) -> dict:
         st = self.status
         return {
@@ -96,7 +106,10 @@ class GameSession:
             "startFen": self.start_fen,
             "fen": self.fen,
             "turn": self.turn,
-            "moves": [r.to_dict() for r in self.records],
+            "moves": [{**r.to_dict(), "classification": self.review_classes.get(review_key(self.moves[: i + 1]))
+                       if self.review else None} for i, r in enumerate(self.records)],
+            "review": self.review,
+            "reviewPending": self.review_pending() if self.review else 0,
             "redo": len(self.redo_stack),
             "legalMoves": st.legal if not st.over else [],
             "status": st.to_dict(),
@@ -111,6 +124,13 @@ class GameSession:
         }
 
 
+def review_key(moves: list[str]) -> str:
+    return "|".join(moves)
+
+
+REVIEW_SETTINGS = EngineSettings(movetimeMs=3000, nodes=250_000, hashMb=32)
+
+
 class GameManager:
     MAX_GAMES = 6
 
@@ -119,13 +139,13 @@ class GameManager:
 
     # ------------------------------------------------------------------ lifecycle
     async def create(self, variant: CompiledVariant, white: PlayerConfig, black: PlayerConfig,
-                     start_fen: Optional[str] = None, analysis: bool = True) -> GameSession:
+                     start_fen: Optional[str] = None, analysis: bool = True, review: bool = False) -> GameSession:
         fen = start_fen or variant.fen
         err = rules.validate_fen(variant.key, fen)
         if err:
             raise ValueError(f"FEN: {err}")
         g = GameSession(id=uuid.uuid4().hex[:12], variant=variant, start_fen=fen, white=white, black=black,
-                        analysis=analysis)
+                        analysis=analysis, review=review)
         g.refresh_status()
         self.games[g.id] = g
         await self._evict()
@@ -143,7 +163,8 @@ class GameManager:
         if not g:
             return
         await self._cancel_tasks(g)
-        for e in (g.engine, g.analyzer):
+        await self._stop_review(g)
+        for e in (g.engine, g.analyzer, g.reviewer):
             if e:
                 await e.quit()
 
@@ -244,7 +265,8 @@ class GameManager:
         return g
 
     async def update(self, gid: str, white: Optional[PlayerConfig] = None, black: Optional[PlayerConfig] = None,
-                     paused: Optional[bool] = None, analysis: Optional[bool] = None) -> GameSession:
+                     paused: Optional[bool] = None, analysis: Optional[bool] = None,
+                     review_: Optional[bool] = None) -> GameSession:
         g = self.get(gid)
         await self._cancel_tasks(g)
         if white:
@@ -253,6 +275,10 @@ class GameManager:
             g.black = black
         if paused is not None:
             g.paused = paused
+        if review_ is not None:
+            g.review = review_
+            if not review_:
+                await self._stop_review(g)
         if analysis is not None:
             g.analysis = analysis
             if not analysis:
@@ -301,6 +327,8 @@ class GameManager:
     async def _after_change(self, g: GameSession) -> None:
         g.version += 1
         await self._broadcast(g)
+        if g.review and (not g.review_task or g.review_task.done()) and g.review_pending():
+            g.review_task = asyncio.create_task(self._review_loop(g))
         if g.status.over:
             return
         if g.player(g.turn).kind == "engine" and not g.paused:
@@ -378,6 +406,86 @@ class GameManager:
             raise
         except Exception as e:
             log.warning("analysis failed: %s", e)
+
+    # ------------------------------------------------------------------ move review
+    async def _stop_review(self, g: GameSession) -> None:
+        task = g.review_task
+        g.review_task = None
+        if task and not task.done():
+            if g.reviewer:
+                await g.reviewer.stop()
+            task.cancel()
+            try:
+                await task
+            except (asyncio.CancelledError, Exception):
+                pass
+
+    async def _review_loop(self, g: GameSession) -> None:
+        """Analyse every position of the game once (MultiPV 2) and classify the moves.
+
+        Runs in its own engine process; results are cached per move prefix, so new moves,
+        undo and redo never invalidate earlier work.
+        """
+        try:
+            if g.reviewer is None:
+                g.reviewer = UciEngine(name=f"{g.id}-review")
+            await g.reviewer.configure(g.variant.key, ini_path(g.variant), REVIEW_SETTINGS)
+            while g.review:
+                moves = g.moves
+                todo = next((p for p in range(len(moves) + 1) if review_key(moves[:p]) not in g.review_evals), None)
+                if todo is None:
+                    break
+                prefix = moves[:todo]
+                st = rules.status(g.variant.key, g.start_fen, prefix, g.variant.spec.rules.nMoveRule)
+                if st.over:
+                    wp = 0.5 if st.winner is None else (1.0 if st.winner == "white" else 0.0)
+                    ev = review.PositionEval(legal_count=len(st.legal), terminal_wp_white=wp)
+                else:
+                    res = await g.reviewer.search(g.start_fen, prefix, REVIEW_SETTINGS, multipv=2)
+                    first = res.lines.get(1, res.info)
+                    second = res.lines.get(2)
+                    ev = review.PositionEval(best=res.bestmove, score=first.score.to_dict(),
+                                             second=second.score.to_dict() if second and len(st.legal) > 1 else None,
+                                             pv=first.pv, legal_count=len(st.legal))
+                g.review_evals[review_key(prefix)] = ev
+                self._classify_ready(g)
+                await self._broadcast(g)
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            log.warning("move review failed: %s", e)
+            g.error = f"Move classification stopped: {e}"
+            await self._broadcast(g)
+
+    def _classify_ready(self, g: GameSession) -> None:
+        moves = g.moves
+        values = None
+        for i, rec in enumerate(g.records):
+            k_after = review_key(moves[: i + 1])
+            if k_after in g.review_classes:
+                continue
+            before = g.review_evals.get(review_key(moves[:i]))
+            after = g.review_evals.get(k_after)
+            if before is None or after is None:
+                continue
+            if values is None:
+                values = review.piece_values(g.variant.letters)
+            fen_before = g.records[i - 1].fen if i else g.start_fen
+            W, H = g.variant.width, g.variant.height
+            mat_before = review.material_balance(fen_before, W, H, values, rec.color)
+            line = moves[: i + 1] + after.pv[:2]
+            try:
+                fen_line = rules.get_fen(g.variant.key, g.start_fen, line)
+            except Exception:
+                fen_line = rec.fen
+            mat_line = review.material_balance(fen_line, W, H, values, rec.color)
+            c = review.classify(rec.uci, rec.color, before, after, mat_before, mat_line)
+            if before.best:
+                try:
+                    c["bestSan"] = rules.san(g.variant.key, fen_before, before.best)
+                except Exception:
+                    c["bestSan"] = before.best
+            g.review_classes[k_after] = c
 
     # ------------------------------------------------------------------ push
     async def _broadcast(self, g: GameSession, kind: str = "state") -> None:

@@ -3,6 +3,7 @@ import { api, errorText, gameSocketUrl } from '../api'
 import { Board } from '../components/Board'
 import { defaultEngine, EngineSettingsForm } from '../components/EngineSettingsForm'
 import { EvalBar } from '../components/EvalBar'
+import { CLASS_META, CLASS_ORDER, MoveClassIcon } from '../components/MoveClassIcon'
 import { PieceImage } from '../components/PieceImage'
 import { formatScore, groupMoves, parseFen, parseUci } from '../lib/fen'
 import { useApp } from '../store'
@@ -30,6 +31,9 @@ export default function PlayPage() {
   const [promo, setPromo] = useState<{ moves: string[]; color: Color } | null>(null)
   const [fenInput, setFenInput] = useState('')
   const [busy, setBusy] = useState(false)
+  const [reviewPref, setReviewPref] = useState<boolean>(() => {
+    try { return localStorage.getItem('chesslab.review') === '1' } catch { return false }
+  })
   const [setupError, setSetupError] = useState<string | null>(null)
   const wsRef = useRef<WebSocket | null>(null)
 
@@ -73,8 +77,8 @@ export default function PlayPage() {
       const players = opts?.keepPlayers && game ? { white: game.white, black: game.black } : playersFor(mode, engW, engB)
       const v = opts?.keepPlayers && game ? { variant: undefined, variantId: undefined } : resolveVariant()
       const body = opts?.keepPlayers && game
-        ? { variant: variantSpecFromGame(game, setup), fen: opts.fen, ...players, analysis: game.analysis }
-        : { ...v, fen: opts?.fen, ...players, analysis: true }
+        ? { variant: variantSpecFromGame(game, setup), fen: opts.fen, ...players, analysis: game.analysis, review: game.review }
+        : { ...v, fen: opts?.fen, ...players, analysis: true, review: reviewPref }
       const g = await api.newGame(body as any)
       setGame(g)
       setViewPly(null)
@@ -107,7 +111,7 @@ export default function PlayPage() {
         } catch { /* gone: start new */ }
       }
       try {
-        const g = await api.newGame({ variantId: 'standard', white: { kind: 'human', engine: defaultEngine() }, black: { kind: 'engine', engine: defaultEngine() }, analysis: true })
+        const g = await api.newGame({ variantId: 'standard', white: { kind: 'human', engine: defaultEngine() }, black: { kind: 'engine', engine: defaultEngine() }, analysis: true, review: reviewPref })
         setGame(g)
         sessionStorage.setItem('chesslab.game', g.id)
         connect(g.id)
@@ -248,6 +252,7 @@ export default function PlayPage() {
               width={W} height={H} board={board} orientation={orientation}
               renderPiece={renderPiece} dests={dests} onMove={onMove}
               lastMove={lastMove} check={checkSq} arrows={bestArrow} overlay={promoOverlay}
+              badges={game?.review && lastRec?.classification && lastMove ? { [lastMove[1]]: <MoveClassIcon c={lastRec.classification} /> } : undefined}
             />
             {strip(orientation)}
           </div>
@@ -277,6 +282,16 @@ export default function PlayPage() {
                 <input type="checkbox" checked={game?.analysis ?? true} onChange={(e) => patch({ analysis: e.target.checked })} />
                 Evaluation bar &amp; best-move arrow
               </label>
+              <label className="check small">
+                <input type="checkbox" checked={game?.review ?? reviewPref} onChange={(e) => {
+                  const on = e.target.checked
+                  setReviewPref(on)
+                  try { localStorage.setItem('chesslab.review', on ? '1' : '0') } catch { /* ignore */ }
+                  patch({ review: on })
+                }} />
+                Move classification (brilliant, best, blunder…)
+                {game?.review && game.reviewPending > 0 && <span className="muted">· analysing {game.reviewPending} position{game.reviewPending > 1 ? 's' : ''}…</span>}
+              </label>
               {game?.eval && (
                 <div className="small muted mono">
                   {formatScore(game.eval.score)} · depth {game.eval.depth} · {(game.eval.nodes / 1000).toFixed(0)}k nodes
@@ -292,6 +307,7 @@ export default function PlayPage() {
               {!live && <button className="btn small" onClick={() => setViewPly(null)}>Back to live</button>}
             </div>
             <MoveList game={game} viewPly={viewPly} onSelect={(p) => setViewPly(p >= (game?.moves.length ?? 0) ? null : p)} />
+            {game?.review && game.moves.some((m) => m.classification) && <ClassSummary game={game} />}
           </div>
 
           <div className="panel">
@@ -366,9 +382,35 @@ function MoveList({ game, viewPly, onSelect }: { game: GameState | null; viewPly
           <div className="mno">{startNo + i}.</div>
           {r.map((idx, j) => idx === null
             ? <div key={j} className="mv muted">{j === 0 ? '…' : ''}</div>
-            : <div key={j} className={`mv ${cur === idx + 1 ? 'cur' : ''}`} onClick={() => onSelect(idx + 1)}>{game.moves[idx].san}</div>)}
+            : <div key={j} className={`mv ${cur === idx + 1 ? 'cur' : ''}`} onClick={() => onSelect(idx + 1)}>
+              <span>{game.moves[idx].san}</span>
+              {game.review && game.moves[idx].classification && <MoveClassIcon c={game.moves[idx].classification!} size={15} />}
+            </div>)}
         </div>
       ))}
+    </div>
+  )
+}
+
+function ClassSummary({ game }: { game: GameState }) {
+  const count = (color: 'white' | 'black', label: string) =>
+    game.moves.filter((m) => m.color === color && m.classification?.label === label).length
+  const shown = CLASS_ORDER.filter((l) => count('white', l) + count('black', l) > 0)
+  return (
+    <div className="panel-body" style={{ borderTop: '1px solid var(--border)' }}>
+      <div className="class-summary">
+        <span className="small muted">Move quality</span><span className="small muted">White</span><span className="small muted">Black</span>
+        {shown.map((l) => (
+          <div key={l} style={{ display: 'contents' }}>
+            <span className="lbl"><MoveClassIcon c={{ label: l, loss: 0, best: null, wpBefore: 0, wpAfter: 0 }} size={16} title={CLASS_META[l].name} />{CLASS_META[l].name}</span>
+            <span className="n">{count('white', l)}</span>
+            <span className="n">{count('black', l)}</span>
+          </div>
+        ))}
+      </div>
+      <p className="small muted" style={{ margin: '8px 0 0' }}>
+        Judged by the drop in winning chances versus the engine's best move (fixed-depth analysis, approximating chess.com's categories).
+      </p>
     </div>
   )
 }

@@ -107,6 +107,15 @@ export interface EvalInfo {
   source: 'player' | 'analysis'
 }
 
+export interface MoveClassification {
+  label: 'brilliant' | 'great' | 'best' | 'excellent' | 'good' | 'inaccuracy' | 'mistake' | 'blunder' | 'forced'
+  loss: number
+  best: string | null
+  bestSan?: string
+  wpBefore: number
+  wpAfter: number
+}
+
 export interface MoveRecord {
   uci: string
   san: string
@@ -115,6 +124,7 @@ export interface MoveRecord {
   captured?: string | null
   eval?: Score | null
   timeMs?: number | null
+  classification?: MoveClassification | null
 }
 
 export interface GameStatus {
@@ -139,6 +149,8 @@ export interface GameState {
   black: PlayerConfig
   paused: boolean
   analysis: boolean
+  review: boolean
+  reviewPending: number
   thinking: boolean
   eval: EvalInfo | null
   error: string | null

@@ -9,7 +9,7 @@ and its Python bindings, [pyffish](https://pypi.org/project/pyffish/) (rules and
 
 | Section | What it does |
 |---|---|
-| **Play** | Human vs engine (either colour), human vs human, engine vs engine. Drag-and-drop or click-to-move, legal-move hints, eval bar with best-move arrow, move list with history browsing, undo/redo, restart, flip, adjustable strength and think time, FEN import/export, PGN copy. |
+| **Play** | Human vs engine (either colour), human vs human, engine vs engine. Drag-and-drop or click-to-move, legal-move hints, eval bar with best-move arrow, optional move classification (brilliant … blunder), move list with history browsing, undo/redo, restart, flip, adjustable strength and think time, FEN import/export, PGN copy. |
 | **Piece Lab** | Create pieces from movement *components* (leap / slide / lame leap / cannon hop / grasshopper, per-direction toggles, range limits, move-only / capture-only), or type Betza notation directly. A live preview board shows moves and captures with blockers. Each piece is verified against the engine's real move generator before it can be saved. Custom visuals (chess glyph + badge, letter disc, or uploaded SVG/PNG) and optional manual material values. |
 | **Board Editor** | Any board from 4×4 to 12×10. Drag pieces from the library, give White and Black different armies, replace piece types (for example "White's knights → Camel"), mirror armies, choose side to move, castling rights, promotion pieces and rank, the n-move rule, repetition count, stalemate outcome and mandatory captures. Live validation shows the generated engine configuration. Save and load positions and complete variants. |
 | **Experiments** | Automated engine-vs-engine matches with colour swapping, random openings, parallel workers and adjudication. Reports win/draw/loss, score, Elo difference with a 95% CI, LOS, results by colour and average game length. Charts, a per-game table, and CSV export. *Piece comparison* replaces one of White's piece types with each candidate and ranks them against a baseline. |
@@ -136,6 +136,31 @@ as `pieceValueMg`/`pieceValueEg`). For scale, a rook is 1276/1380.
 Standard chess also uses the classical evaluation by default, which is already far stronger than any
 human. For maximum standard-chess strength, download a Fairy-Stockfish chess NNUE net and set
 `FSF_CHESS_EVALFILE=/path/to/chess-xxxx.nnue`.
+
+## Move classification
+
+Tick **Move classification** on the Play page to label each move like chess.com does. Labels appear
+next to the move in the move list, on the board on the moved piece's square, and in a per-side
+summary. A separate engine process analyses every position once (MultiPV 2, 250k nodes) in the
+background. Results are cached per move sequence, so undo/redo and new moves never redo earlier work.
+This works for custom variants too.
+
+A move is judged by its *expected-points loss*: the drop in the mover's winning probability
+(lichess's logistic curve over the engine score) from the best line before the move to the
+position after it.
+
+| Label | Rule |
+|---|---|
+| Forced □ | the only legal move |
+| Brilliant !! | best (or nearly best) move that gives up ≥ 2 pawns of material in the expected line, leaves the mover not worse, and the game was not already won |
+| Great ! | the engine's best move when the second-best move would lose ≥ 15% winning chance |
+| Best ★ | the engine's top move, or a loss < 0.5% |
+| Excellent / Good | loss ≤ 2% / ≤ 5% |
+| Inaccuracy ?! / Mistake ? / Blunder ?? | loss ≤ 10% / ≤ 20% / > 20% |
+
+chess.com's exact model is proprietary, so these are approximations. Material for brilliant
+detection uses pawn = 1 and standard values for orthodox pieces; custom pieces use their manual value
+or the engine's estimate. The thresholds live in `backend/chesslab/review.py`.
 
 ## Experiments: method and limitations
 

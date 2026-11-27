@@ -114,6 +114,7 @@ export interface MoveClassification {
   bestSan?: string
   wpBefore: number
   wpAfter: number
+  accuracy?: number
 }
 
 export interface MoveRecord {
@@ -151,6 +152,7 @@ export interface GameState {
   analysis: boolean
   review: boolean
   reviewPending: number
+  accuracy: { white: number | null; black: number | null; moves: number; complete: boolean } | null
   thinking: boolean
   eval: EvalInfo | null
   error: string | null

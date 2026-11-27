@@ -206,6 +206,9 @@ export default function PlayPage() {
       <div className="player-strip">
         <span className="dot" style={{ background: color === 'white' ? '#eee' : '#222', border: '1px solid #666' }} />
         <span className="name">{pl.kind === 'engine' ? 'Fairy-Stockfish' : 'Human'}</span>
+        {game.review && game.accuracy?.[color] != null && (
+          <span className="acc-pill" title={`Accuracy over ${game.accuracy.moves} analysed moves`}>{game.accuracy[color]!.toFixed(1)}</span>
+        )}
         <span className="muted small">{cap(color)}</span>
         {game.turn === color && !game.status.over && <span className="badge accent">{game.thinking && pl.kind === 'engine' ? 'thinking' : 'to move'}</span>}
         <div className="captured">
@@ -398,6 +401,17 @@ function ClassSummary({ game }: { game: GameState }) {
   const shown = CLASS_ORDER.filter((l) => count('white', l) + count('black', l) > 0)
   return (
     <div className="panel-body" style={{ borderTop: '1px solid var(--border)' }}>
+      {game.accuracy && (game.accuracy.white != null || game.accuracy.black != null) && (
+        <div className="acc-row">
+          {(['white', 'black'] as const).map((c) => (
+            <div key={c} className={`acc-box ${c}`}>
+              <div className="acc-val">{game.accuracy![c] != null ? game.accuracy![c]!.toFixed(1) : '–'}</div>
+              <div className="small muted">{c === 'white' ? 'White' : 'Black'} accuracy</div>
+            </div>
+          ))}
+        </div>
+      )}
+      {game.accuracy && !game.accuracy.complete && <p className="small muted" style={{ margin: '0 0 8px' }}>Updating as positions are analysed…</p>}
       <div className="class-summary">
         <span className="small muted">Move quality</span><span className="small muted">White</span><span className="small muted">Black</span>
         {shown.map((l) => (
@@ -409,7 +423,9 @@ function ClassSummary({ game }: { game: GameState }) {
         ))}
       </div>
       <p className="small muted" style={{ margin: '8px 0 0' }}>
-        Judged by the drop in winning chances versus the engine's best move (fixed-depth analysis, approximating chess.com's categories).
+        Judged by the drop in winning chances versus the engine's best move (fixed-depth analysis, approximating chess.com's
+        categories). Accuracy uses lichess's published formula: per-move accuracy from the win-chance drop, combined per side
+        as the mean of a volatility-weighted average and a harmonic average, so blunders in quiet positions count heavily.
       </p>
     </div>
   )

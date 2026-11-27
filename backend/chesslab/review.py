@@ -128,3 +128,53 @@ def classify(move: str, mover: str, before: PositionEval, after: PositionEval,
         if loss <= limit:
             return {**result, "label": label}
     return {**result, "label": "blunder"}
+
+
+# --------------------------------------------------------------------------------------
+# Accuracy (lichess's published formula; chess.com's CAPS model is proprietary)
+# https://lichess.org/page/accuracy
+# --------------------------------------------------------------------------------------
+
+def move_accuracy(win_before: float, win_after: float) -> float:
+    """Accuracy of one move from the mover's win percentages (0..100) before and after it."""
+    diff = max(0.0, win_before - win_after)
+    raw = 103.1668100711649 * math.exp(-0.04354415386753951 * diff) - 3.166924740191411
+    return min(100.0, max(0.0, raw + 1.0))  # +1 "uncertainty bonus", as lichess does
+
+
+def _stdev(xs: list[float]) -> float:
+    m = sum(xs) / len(xs)
+    return math.sqrt(sum((x - m) ** 2 for x in xs) / len(xs))
+
+
+def game_accuracy(win_white: list[float], first_mover: str) -> dict:
+    """Per-side accuracy from White's win percentages (0..100) of consecutive positions.
+
+    ``win_white[0]`` is the start position; ``win_white[i+1]`` the position after move i.
+    Each side's accuracy is the average of a volatility-weighted mean and the harmonic mean
+    of its per-move accuracies, so a single blunder in a calm position weighs heavily.
+    Returns ``{"white": float|None, "black": float|None}``.
+    """
+    out: dict = {"white": None, "black": None}
+    n_moves = len(win_white) - 1
+    if n_moves < 1:
+        return out
+    window = max(2, min(8, len(win_white) // 10))
+    windows = [win_white[:window]] * max(0, window - 2)
+    windows += [win_white[i:i + window] for i in range(0, max(1, len(win_white) - window + 1))]
+    weights = [min(12.0, max(0.5, _stdev(w))) for w in windows]
+    per_side: dict[str, list[tuple[float, float]]] = {"white": [], "black": []}
+    for i in range(n_moves):
+        color = first_mover if i % 2 == 0 else ("black" if first_mover == "white" else "white")
+        before, after = win_white[i], win_white[i + 1]
+        if color == "black":
+            before, after = 100.0 - before, 100.0 - after
+        w = weights[i] if i < len(weights) else weights[-1]
+        per_side[color].append((move_accuracy(before, after), w))
+    for color, items in per_side.items():
+        if not items:
+            continue
+        weighted = sum(a * w for a, w in items) / sum(w for _, w in items)
+        harmonic = len(items) / sum(1.0 / max(a, 0.1) for a, _ in items)
+        out[color] = round((weighted + harmonic) / 2, 1)
+    return out

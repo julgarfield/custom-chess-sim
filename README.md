@@ -158,7 +158,14 @@ position after it.
 | Excellent / Good | loss ≤ 2% / ≤ 5% |
 | Inaccuracy ?! / Mistake ? / Blunder ?? | loss ≤ 10% / ≤ 20% / > 20% |
 
-chess.com's exact model is proprietary, so these are approximations. Material for brilliant
+Each side also gets an **accuracy score** (0–100), shown next to the player's name and in the
+summary. chess.com's CAPS model isn't public, so this uses lichess's published method. Each move's
+accuracy is `103.17·e^(−0.0435·Δ) − 3.17 (+1)`, where Δ is the drop in win % caused by the move. The
+game score per side is the mean of a volatility-weighted average and the harmonic average of its move
+accuracies, so a blunder in a calm position counts heavily. Accuracy covers the analysed part of the
+game and updates live.
+
+chess.com's exact classification model is also proprietary, so the labels are approximations. Material for brilliant
 detection uses pawn = 1 and standard values for orthodox pieces; custom pieces use their manual value
 or the engine's estimate. The thresholds live in `backend/chesslab/review.py`.
 

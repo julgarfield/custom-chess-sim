@@ -6,7 +6,8 @@ import pytest
 from chesslab import config
 from chesslab.games import GameManager, PlayerConfig
 from chesslab.models import VariantSpec
-from chesslab.review import PositionEval, classify, material_balance, piece_values, wp_white
+from chesslab.review import (PositionEval, classify, game_accuracy, material_balance, move_accuracy, piece_values,
+                             wp_white)
 from chesslab.standard import STANDARD_BY_ID
 from chesslab.variants import compile_variant
 
@@ -91,6 +92,8 @@ async def test_review_of_a_short_game():
         labels = [m["classification"]["label"] for m in g.to_dict()["moves"]]
         assert labels[5] == "blunder"  # 3...Nf6?? allows mate
         assert labels[6] == "best"  # 4.Qxf7#
+        acc = g.to_dict()["accuracy"]
+        assert acc["complete"] and acc["black"] < acc["white"]
         # undo + redo reuses the cached analysis (no new positions to analyse)
         await gm.undo(g.id)
         assert g.review_pending() == 0
@@ -98,3 +101,21 @@ async def test_review_of_a_short_game():
         assert g.to_dict()["moves"][-1]["classification"]["label"] == "best"
     finally:
         await gm.shutdown()
+
+
+def test_move_accuracy_curve():
+    assert move_accuracy(50, 50) == 100.0
+    assert move_accuracy(50, 60) == 100.0  # improving never costs accuracy
+    assert 64 < move_accuracy(60, 50) < 65  # a 10-point drop
+    assert move_accuracy(90, 10) < 5
+
+
+def test_game_accuracy_per_side():
+    # White keeps the balance, Black throws the game away on its second move
+    wins = [50, 50, 50, 50, 95, 95]
+    acc = game_accuracy(wins, "white")
+    assert acc["white"] > 95 and acc["black"] < 50
+    # black to move first: moves alternate starting with Black
+    acc = game_accuracy([50, 90, 90], "black")
+    assert acc["black"] < 30 and acc["white"] == 100.0
+    assert game_accuracy([50], "white") == {"white": None, "black": None}

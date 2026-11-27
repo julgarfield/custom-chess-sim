@@ -98,6 +98,19 @@ class GameSession:
         mv = self.moves
         return sum(1 for p in range(len(mv) + 1) if review_key(mv[:p]) not in self.review_evals)
 
+    def accuracy(self) -> dict:
+        """Per-side accuracy over the longest analysed prefix of the game."""
+        mv = self.moves
+        wins: list[float] = []
+        for p in range(len(mv) + 1):
+            ev = self.review_evals.get(review_key(mv[:p]))
+            if ev is None:
+                break
+            wins.append(review.position_wp(ev) * 100)
+        first = "white" if self.start_fen.split()[1] == "w" else "black"
+        acc = review.game_accuracy(wins, first)
+        return {**acc, "moves": max(0, len(wins) - 1), "complete": len(wins) == len(mv) + 1}
+
     def to_dict(self) -> dict:
         st = self.status
         return {
@@ -110,6 +123,7 @@ class GameSession:
                        if self.review else None} for i, r in enumerate(self.records)],
             "review": self.review,
             "reviewPending": self.review_pending() if self.review else 0,
+            "accuracy": self.accuracy() if self.review else None,
             "redo": len(self.redo_stack),
             "legalMoves": st.legal if not st.over else [],
             "status": st.to_dict(),
@@ -480,6 +494,7 @@ class GameManager:
                 fen_line = rec.fen
             mat_line = review.material_balance(fen_line, W, H, values, rec.color)
             c = review.classify(rec.uci, rec.color, before, after, mat_before, mat_line)
+            c["accuracy"] = round(review.move_accuracy(c["wpBefore"] * 100, c["wpAfter"] * 100), 1)
             if before.best:
                 try:
                     c["bestSan"] = rules.san(g.variant.key, fen_before, before.best)

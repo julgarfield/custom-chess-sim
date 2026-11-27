@@ -232,3 +232,11 @@ pre.ini { background: #0f1114; border: 1px solid var(--border); border-radius: 6
 .class-summary { display: grid; grid-template-columns: 1fr auto auto; gap: 3px 14px; font-size: 13px; align-items: center; }
 .class-summary .lbl { display: flex; align-items: center; gap: 7px; }
 .class-summary .n { text-align: right; font-variant-numeric: tabular-nums; min-width: 22px; }
+
+.acc-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+.acc-box { border: 1px solid var(--border); border-radius: 7px; padding: 8px 10px; text-align: center; }
+.acc-box.white { background: #e9ebee; color: #1b1d21; }
+.acc-box.white .muted { color: #555c66; }
+.acc-box.black { background: #2a2d33; }
+.acc-val { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.acc-pill { font-size: 11.5px; font-weight: 700; padding: 1px 7px; border-radius: 4px; background: var(--panel-3); border: 1px solid var(--border); font-variant-numeric: tabular-nums; }

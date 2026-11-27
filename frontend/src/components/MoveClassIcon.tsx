@@ -19,6 +19,7 @@ export function classTooltip(c: MoveClassification): string {
   const meta = CLASS_META[c.label]
   const parts = [meta.name]
   if (c.label !== 'forced') parts.push(`winning chance ${(c.wpBefore * 100).toFixed(0)}% → ${(c.wpAfter * 100).toFixed(0)}%`)
+  if (c.accuracy !== undefined && c.label !== 'forced') parts.push(`move accuracy ${c.accuracy.toFixed(0)}`)
   if (c.bestSan && !['best', 'brilliant', 'great', 'forced'].includes(c.label)) parts.push(`best was ${c.bestSan}`)
   return parts.join(' · ')
 }

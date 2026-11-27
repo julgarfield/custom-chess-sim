@@ -1,0 +1,41 @@
+{
+  "id": "standard",
+  "name": "Standard chess",
+  "description": "Orthodox chess.",
+  "width": 8,
+  "height": 8,
+  "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+  "pieces": {
+    "p": "pawn",
+    "n": "knight",
+    "b": "bishop",
+    "r": "rook",
+    "q": "queen",
+    "k": "king"
+  },
+  "rules": {
+    "castling": true,
+    "doubleStep": true,
+    "enPassant": true,
+    "promotionWhite": [
+      "queen",
+      "rook",
+      "bishop",
+      "knight"
+    ],
+    "promotionBlack": [
+      "queen",
+      "rook",
+      "bishop",
+      "knight"
+    ],
+    "promotionRankWhite": null,
+    "promotionRankBlack": null,
+    "nMoveRule": 50,
+    "nFoldRule": 3,
+    "stalemate": "draw",
+    "mustCapture": false
+  },
+  "createdAt": 0.0,
+  "updatedAt": 0.0
+}

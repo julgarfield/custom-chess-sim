@@ -1,0 +1,23 @@
+{
+  "id": "short-rook",
+  "name": "Short Rook",
+  "letter": "s",
+  "betza": "R3",
+  "description": "Rook limited to a maximum of three squares. Note: the engine's automatic value estimate ignores the range limit, so an explicit value is set.",
+  "builtin": false,
+  "fsfName": null,
+  "previewBetza": null,
+  "royal": false,
+  "valueMg": 900,
+  "valueEg": 1000,
+  "visual": {
+    "kind": "glyph",
+    "base": "r",
+    "text": "3",
+    "image": null,
+    "imageBlack": null,
+    "color": "#2ec27e"
+  },
+  "createdAt": 0.0,
+  "updatedAt": 0.0
+}

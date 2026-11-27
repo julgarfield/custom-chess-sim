@@ -1,0 +1,42 @@
+{
+  "id": "camel-chess-10x8",
+  "name": "Camels on 10x8",
+  "description": "A 10x8 board where each side gets two extra camels next to the rooks.",
+  "width": 10,
+  "height": 8,
+  "fen": "rlnbqkbnlr/pppppppppp/10/10/10/10/PPPPPPPPPP/RLNBQKBNLR w - - 0 1",
+  "pieces": {
+    "p": "pawn",
+    "n": "knight",
+    "b": "bishop",
+    "r": "rook",
+    "q": "queen",
+    "k": "king",
+    "l": "camel"
+  },
+  "rules": {
+    "castling": false,
+    "doubleStep": true,
+    "enPassant": true,
+    "promotionWhite": [
+      "queen",
+      "rook",
+      "bishop",
+      "knight"
+    ],
+    "promotionBlack": [
+      "queen",
+      "rook",
+      "bishop",
+      "knight"
+    ],
+    "promotionRankWhite": null,
+    "promotionRankBlack": null,
+    "nMoveRule": 50,
+    "nFoldRule": 3,
+    "stalemate": "draw",
+    "mustCapture": false
+  },
+  "createdAt": 0.0,
+  "updatedAt": 0.0
+}

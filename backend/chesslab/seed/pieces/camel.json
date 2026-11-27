@@ -1,0 +1,23 @@
+{
+  "id": "camel",
+  "name": "Camel",
+  "letter": "l",
+  "betza": "C",
+  "description": "Leaps 3 squares in one direction and 1 in the other (3,1).",
+  "builtin": false,
+  "fsfName": null,
+  "previewBetza": null,
+  "royal": false,
+  "valueMg": null,
+  "valueEg": null,
+  "visual": {
+    "kind": "letter",
+    "base": null,
+    "text": "Ca",
+    "image": null,
+    "imageBlack": null,
+    "color": "#c64600"
+  },
+  "createdAt": 0.0,
+  "updatedAt": 0.0
+}

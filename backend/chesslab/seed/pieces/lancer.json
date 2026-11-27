@@ -1,0 +1,23 @@
+{
+  "id": "lancer",
+  "name": "Lancer",
+  "letter": "f",
+  "betza": "fRfBsW",
+  "description": "Slides forward orthogonally or diagonally, steps one square sideways, can never move backward.",
+  "builtin": false,
+  "fsfName": null,
+  "previewBetza": null,
+  "royal": false,
+  "valueMg": null,
+  "valueEg": null,
+  "visual": {
+    "kind": "letter",
+    "base": null,
+    "text": "La",
+    "image": null,
+    "imageBlack": null,
+    "color": "#9141ac"
+  },
+  "createdAt": 0.0,
+  "updatedAt": 0.0
+}

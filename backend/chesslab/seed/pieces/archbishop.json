@@ -1,0 +1,23 @@
+{
+  "id": "archbishop",
+  "name": "Archbishop",
+  "letter": "a",
+  "betza": "BN",
+  "description": "Bishop + knight compound.",
+  "builtin": false,
+  "fsfName": null,
+  "previewBetza": null,
+  "royal": false,
+  "valueMg": null,
+  "valueEg": null,
+  "visual": {
+    "kind": "glyph",
+    "base": "b",
+    "text": "N",
+    "image": null,
+    "imageBlack": null,
+    "color": "#3584e4"
+  },
+  "createdAt": 0.0,
+  "updatedAt": 0.0
+}

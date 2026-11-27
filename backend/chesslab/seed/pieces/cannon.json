@@ -1,0 +1,23 @@
+{
+  "id": "cannon",
+  "name": "Cannon",
+  "letter": "o",
+  "betza": "mRcpR",
+  "description": "Moves like a rook; captures by jumping over exactly one piece (xiangqi cannon).",
+  "builtin": false,
+  "fsfName": null,
+  "previewBetza": null,
+  "royal": false,
+  "valueMg": null,
+  "valueEg": null,
+  "visual": {
+    "kind": "letter",
+    "base": null,
+    "text": "Cn",
+    "image": null,
+    "imageBlack": null,
+    "color": "#e01b24"
+  },
+  "createdAt": 0.0,
+  "updatedAt": 0.0
+}

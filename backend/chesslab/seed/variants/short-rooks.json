@@ -1,0 +1,42 @@
+{
+  "id": "short-rooks",
+  "name": "Short rooks",
+  "description": "Both sides' rooks move at most three squares; castling disabled.",
+  "width": 8,
+  "height": 8,
+  "fen": "snbqkbns/pppppppp/8/8/8/8/PPPPPPPP/SNBQKBNS w - - 0 1",
+  "pieces": {
+    "p": "pawn",
+    "n": "knight",
+    "b": "bishop",
+    "r": "rook",
+    "q": "queen",
+    "k": "king",
+    "s": "short-rook"
+  },
+  "rules": {
+    "castling": false,
+    "doubleStep": true,
+    "enPassant": true,
+    "promotionWhite": [
+      "queen",
+      "short-rook",
+      "bishop",
+      "knight"
+    ],
+    "promotionBlack": [
+      "queen",
+      "short-rook",
+      "bishop",
+      "knight"
+    ],
+    "promotionRankWhite": null,
+    "promotionRankBlack": null,
+    "nMoveRule": 50,
+    "nFoldRule": 3,
+    "stalemate": "draw",
+    "mustCapture": false
+  },
+  "createdAt": 0.0,
+  "updatedAt": 0.0
+}

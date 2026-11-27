@@ -1,0 +1,23 @@
+{
+  "id": "queen-mover",
+  "name": "Phantom Queen",
+  "letter": "x",
+  "betza": "mQcN",
+  "description": "Moves like a queen but captures only like a knight.",
+  "builtin": false,
+  "fsfName": null,
+  "previewBetza": null,
+  "royal": false,
+  "valueMg": null,
+  "valueEg": null,
+  "visual": {
+    "kind": "glyph",
+    "base": "q",
+    "text": "N",
+    "image": null,
+    "imageBlack": null,
+    "color": "#e5a50a"
+  },
+  "createdAt": 0.0,
+  "updatedAt": 0.0
+}

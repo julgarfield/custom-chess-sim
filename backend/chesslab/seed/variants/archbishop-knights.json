@@ -1,0 +1,42 @@
+{
+  "id": "archbishop-knights",
+  "name": "Archbishops vs standard",
+  "description": "White's knights are replaced by archbishops (B+N); Black plays a standard army.",
+  "width": 8,
+  "height": 8,
+  "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RABQKBAR w KQkq - 0 1",
+  "pieces": {
+    "p": "pawn",
+    "n": "knight",
+    "b": "bishop",
+    "r": "rook",
+    "q": "queen",
+    "k": "king",
+    "a": "archbishop"
+  },
+  "rules": {
+    "castling": true,
+    "doubleStep": true,
+    "enPassant": true,
+    "promotionWhite": [
+      "queen",
+      "rook",
+      "bishop",
+      "knight"
+    ],
+    "promotionBlack": [
+      "queen",
+      "rook",
+      "bishop",
+      "knight"
+    ],
+    "promotionRankWhite": null,
+    "promotionRankBlack": null,
+    "nMoveRule": 50,
+    "nFoldRule": 3,
+    "stalemate": "draw",
+    "mustCapture": false
+  },
+  "createdAt": 0.0,
+  "updatedAt": 0.0
+}

@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+*.egg-info/
+
+# Node / frontend
+node_modules/
+frontend/dist/
+*.tsbuildinfo
+
+# Engine build output (built locally by scripts/setup_engine.sh)
+engine/
+
+# Local user data (pieces, variants, experiments, caches)
+data/
+
+# Editors / OS
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Local Claude settings
+.claude/settings.local.json

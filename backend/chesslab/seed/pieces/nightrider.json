@@ -1,0 +1,23 @@
+{
+  "id": "nightrider",
+  "name": "Nightrider",
+  "letter": "i",
+  "betza": "NN",
+  "description": "Repeats knight leaps in a straight line.",
+  "builtin": false,
+  "fsfName": null,
+  "previewBetza": null,
+  "royal": false,
+  "valueMg": null,
+  "valueEg": null,
+  "visual": {
+    "kind": "glyph",
+    "base": "n",
+    "text": "∞",
+    "image": null,
+    "imageBlack": null,
+    "color": "#1c71d8"
+  },
+  "createdAt": 0.0,
+  "updatedAt": 0.0
+}

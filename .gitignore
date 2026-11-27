@@ -11,7 +11,7 @@ frontend/dist/
 *.tsbuildinfo
 
 # Engine build output (built locally by scripts/setup_engine.sh)
-engine/
+/engine/
 
 # Local user data (pieces, variants, experiments, caches)
 data/

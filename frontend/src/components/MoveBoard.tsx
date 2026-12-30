@@ -9,6 +9,7 @@ export function renderStandardPiece(ch: string, className: string) {
 }
 
 export const GREEN = 'rgba(120, 190, 80, 0.9)'
+export const BLUE = 'rgba(80, 160, 235, 0.9)'
 export const RED = 'rgba(225, 85, 70, 0.85)'
 
 export function uciArrow(uci: string | null | undefined, color = GREEN) {

@@ -39,7 +39,7 @@ Everyone who installs Tempo has their own copy, with their own games, training a
 |---|---|
 | **Home** | Today's training goal and streak, the weakness most worth working on, your recent games. |
 | **Play** | Games against bots from about 600 to full strength. An optional coach comments on each of your moves, gives hints in two steps (the piece, then the move) and lets you take moves back. Finished games are saved and reviewed. |
-| **Review** | Import games from chess.com or Lichess by username, or paste PGN. Each review has accuracy, move labels, an evaluation graph, an explanation of each move, and the better line to step through. You can retry a mistake or play your own moves from any position. There is also a free analysis board. |
+| **Review** | Import games from chess.com or Lichess by username, or paste PGN. Each review has accuracy, move labels, an evaluation graph, an explanation of each move, and the better line to step through. You can retry a mistake or play your own moves from any position. Captured pieces are shown under the board, the engine's best move can be switched on, and one button has the coach explain a move. There is also a free analysis board. |
 | **Coach** | Talk to ChatGPT about any move, position or game. Say what you were thinking, and it looks for where the thought went wrong. Available in Play, Review, Train and Analysis. |
 | **Train** | Your own mistakes on a spaced-repetition schedule, tactics by theme, ten opening lessons with the reason for each move, and ten essential endgames played out against the engine. |
 | **Insights** | Which kinds of mistake repeat, accuracy over time and by phase, results by opening, and thinking habits the coach noticed. |

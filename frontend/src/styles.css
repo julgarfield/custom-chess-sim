@@ -422,6 +422,17 @@ details[open] > summary .theme-name::before { transform: rotate(90deg) translate
   .nav-row { position: static; margin: 0; padding: 0; flex-wrap: wrap; }
 }
 
+.taken { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 24px; }
+.taken-side { display: flex; align-items: center; gap: 6px; } .taken .cap-img { width: 24px; height: 24px; filter: drop-shadow(0 0 .7px #fff) drop-shadow(0 0 .7px #fff); }
+.taken .caps .gap { margin-left: 1px; }
+.board-page:has(.taken) .stage { max-width: calc(100vh - 160px); }
+.best { display: flex; flex-direction: column; gap: 4px; }
+.review-foot { position: sticky; bottom: -20px; margin: auto 0 -20px; padding: 10px 0 20px; background: var(--panel); display: flex; flex-direction: column; gap: 10px; z-index: 2; }
+.review-foot .nav-row { position: static; margin: 0; padding: 0; }
+.best-line { min-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .best-line b { color: var(--text); }
+.best-key { display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: rgb(80, 160, 235); margin-right: 6px; }
+.explain-text { display: flex; flex-direction: column; gap: 9px; max-height: 34vh; overflow-y: auto; } .explain p, .explain ul { margin: 0; }
+
 /* talking to the coach */
 .chat { display: flex; flex-direction: column; gap: 10px; flex: 1 1 320px !important; min-height: 260px; }
 .chat-list { flex: 1 1 0; min-height: 150px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; margin: 0 -6px; padding: 0 6px; }
@@ -450,6 +461,8 @@ details[open] > summary .theme-name::before { transform: rotate(90deg) translate
 .habits li { display: flex; align-items: center; gap: 14px; padding: 11px 0; } .habits li + li { border-top: 1px solid var(--border); }
 .habits li > span:first-child { flex: 1; font-weight: 500; }
 .bar.busy > div { width: 35%; animation: busy 1.6s ease-in-out infinite alternate; } @keyframes busy { to { margin-left: 65%; } }
+@media (max-width: 720px) { .review-foot { position: static; margin: 0; padding: 0; } }
+@media (max-width: 860px) { .board-page:has(.taken) .stage { max-width: none; } .explain-text { max-height: none; } }
 @media (max-width: 1080px) { .chat-list { max-height: 52vh; flex-basis: auto; } }
 @media (max-width: 720px) { .dot { position: absolute; margin: 2px 0 0 26px; } .habits li { flex-wrap: wrap; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

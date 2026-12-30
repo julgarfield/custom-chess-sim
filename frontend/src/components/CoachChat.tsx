@@ -8,7 +8,7 @@ import { Icon } from './Icons'
 
 export interface Starter { label: string; send?: string; draft?: string }
 
-function Rich({ text }: { text: string }) {
+export function Rich({ text }: { text: string }) {
   const line = (l: string) => spans(l).map((s, i) => (s.b ? <b key={i}>{s.t}</b> : s.t))
   return <>{blocks(text).map((b, i) => (b.list ? <ul key={i}>{b.lines.map((l, k) => <li key={k}>{line(l)}</li>)}</ul> : <p key={i}>{line(b.lines[0])}</p>))}</>
 }

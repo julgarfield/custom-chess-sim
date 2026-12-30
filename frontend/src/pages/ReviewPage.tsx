@@ -3,14 +3,16 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api, ApiError, errorText } from '../api'
 import { BranchPanel } from '../components/BranchPanel'
 import { CoachCard, CoachSays } from '../components/Coach'
+import { CoachExplain } from '../components/CoachExplain'
 import { CoachChat, type Starter } from '../components/CoachChat'
 import { EvalBar } from '../components/EvalBar'
 import { EvalGraph } from '../components/EvalGraph'
 import { Icon } from '../components/Icons'
-import { BoardStage, GREEN, MoveBoard, uciArrow } from '../components/MoveBoard'
+import { BLUE, BoardStage, GREEN, MoveBoard, renderStandardPiece, uciArrow } from '../components/MoveBoard'
 import { CLASS_META, CLASS_ORDER, isBad, isSerious, MoveClassIcon } from '../components/MoveClassIcon'
 import { MoveTable } from '../components/MoveTable'
-import { parseUci } from '../lib/fen'
+import { captured } from '../lib/captured'
+import { formatScore, parseUci } from '../lib/fen'
 import { plural, resultText, shortDate, timeControl } from '../lib/format'
 import { useExplorer } from '../lib/useExplorer'
 import { useApp } from '../store'
@@ -52,7 +54,8 @@ function Review({ game, setGame }: { game: FullGame; setGame: (g: FullGame) => v
 
   const gameFen = ply === 0 ? game.startFen : game.moves[ply - 1].fen
   const beforeFen = ply <= 1 ? game.startFen : game.moves[ply - 2].fen
-  const x = useExplorer(gameFen)
+  const [showBest, setShowBest] = useState(() => localStorage.getItem('review.best') === '1')
+  const x = useExplorer(gameFen, showBest)
   const move = ply > 0 ? game.moves[ply - 1] : null
   const c = ply > 0 && a ? a.moves[ply - 1] : null
   const firstWhite = game.startFen.split(' ')[1] === 'w'
@@ -109,6 +112,9 @@ function Review({ game, setGame }: { game: FullGame; setGame: (g: FullGame) => v
       : { fen: gameFen, legal: x.position?.legal ?? [], check: x.position?.check ?? false, last: move?.uci ?? null,
         arrows: c && isBad(c.label) ? uciArrow(c.best, GREEN) : [],
         badges: c && move ? { [parseUci(move.uci)!.to]: <MoveClassIcon c={c} /> } : undefined }
+  // the engine's choice in the position on the board; hidden while the user is looking for a better move
+  const best = showBest && !retry ? x.evaluation : null
+  if (best) board.arrows = [...board.arrows, ...uciArrow(best.best, BLUE)]
   const score = x.branch ? x.evaluation?.score : a ? a.scores[retry ? ply - 1 : ply] : null
 
   const strip = (color: Color) => (
@@ -123,6 +129,25 @@ function Review({ game, setGame }: { game: FullGame; setGame: (g: FullGame) => v
     </div>
   )
 
+  const taken = useMemo(() => {
+    const fens = [game.startFen, ...game.moves.map((m) => m.fen)]
+    if (retry) return captured([...fens.slice(0, ply), ...(retry.tried ? [retry.tried.after] : [])])
+    if (!x.branch) return captured(fens.slice(0, ply + 1))
+    const from = x.branch.baseFen === gameFen ? ply + 1 : ply // an engine line starts before the move it replaces
+    return captured([...fens.slice(0, from), ...x.branch.steps.slice(0, x.branch.at).map((s) => s.fen)])
+  }, [game, ply, gameFen, retry, x.branch])
+  const other: Color = side === 'white' ? 'black' : 'white'
+  const takenBy = (color: Color) => {
+    const lead = color === 'white' ? taken.lead : -taken.lead
+    const names = taken[color].map((p) => PIECE[p.toLowerCase()]).join(', ')
+    return (
+      <span className="taken-side" role="img" aria-label={`Taken by ${game[color]}: ${names || 'nothing'}${lead > 0 ? `, ${lead} ahead` : ''}`} title={`Taken by ${game[color]}`}>
+        <span className="caps">{taken[color].map((p, i) => <span key={i} className={i && taken[color][i - 1] !== p ? 'gap' : ''}>{renderStandardPiece(p, 'cap-img')}</span>)}</span>
+        {lead > 0 && <span className="small muted">+{lead}</span>}
+      </span>
+    )
+  }
+
   const chooseSide = async (u: Color) => {
     try { setGame(await api.setSide(game.id, u)); setSide(u) } catch (e) { toastError(e) }
   }
@@ -131,6 +156,10 @@ function Review({ game, setGame }: { game: FullGame; setGame: (g: FullGame) => v
   // what the coach is asked about: the move shown, or the last one tried on the board
   const line = tried ? [tried.uci] : x.branch && x.branch.at > 0 ? x.branch.steps.slice(0, x.branch.at).map((s) => s.uci!) : []
   const about: About = { kind: 'review', id: game.id, ply, ...(line.length ? { baseFen: tried ? beforeFen : x.branch!.baseFen, line } : {}) }
+  const f = beforeFen.split(' ')
+  const explainThis = tried ? `Explain the move I just tried here, ${line[0]}. Is it good, and why?`
+    : line.length ? `Explain ${x.step!.san}, the last move of the line on the board. What does it do, and is it good?`
+      : move ? `Explain ${f[5]}${f[1] === 'w' ? '.' : '...'}${move.san}. What does it do, and what was better, if anything?` : null
   const own = !!move && (!game.userColor || colorAt(ply) === game.userColor)
   const starters: Starter[] = line.length ? [{ label: 'Is this better?', send: 'Is this better than what happened in the game? Why?' }, { label: 'My idea here', draft: 'My idea here is ' }]
     : !move ? [{ label: 'What decided this game?', send: 'What decided this game, and what is the one thing I should learn from it?' }, { label: 'My plan was…', draft: 'My plan in this game was ' }]
@@ -141,7 +170,7 @@ function Review({ game, setGame }: { game: FullGame; setGame: (g: FullGame) => v
 
   return (
     <div className="page board-page">
-      <BoardStage top={strip(side === 'white' ? 'black' : 'white')} bottom={strip(side)} bar={<EvalBar score={score} orientation={side} />}>
+      <BoardStage top={strip(side === 'white' ? 'black' : 'white')} bottom={<>{strip(side)}<div className="taken">{takenBy(side)}{takenBy(other)}</div></>} bar={<EvalBar score={score} orientation={side} />}>
         <MoveBoard fen={board.fen} legal={board.legal} orientation={side} lastMove={board.last} check={board.check} arrows={board.arrows}
           badges={board.badges} onMove={retry ? attempt : x.play} />
       </BoardStage>
@@ -224,9 +253,20 @@ function Review({ game, setGame }: { game: FullGame; setGame: (g: FullGame) => v
                   )}
                 </CoachCard>
               ) : a ? <CoachSays><p>Step through with the arrow keys. Play a move on the board at any point to see what I think of it.</p></CoachSays> : null}
+            {a && explainThis && (!retry || tried?.j) && <CoachExplain about={about} question={explainThis} onReply={() => setTab('coach')} />}
             <MoveTable moves={game.moves.map((m, i) => ({ san: m.san, label: a?.moves[i].label }))} startFen={game.startFen} current={ply} onSelect={(p) => { x.reset(); setPly(p) }} quiet />
           </>
         )}
+        <div className="review-foot">
+        <div className="best">
+          <label className="check"><input type="checkbox" checked={showBest} onChange={(e) => { setShowBest(e.target.checked); localStorage.setItem('review.best', e.target.checked ? '1' : '0') }} />Show the engine's best move</label>
+          {showBest && (
+            <span className="small muted best-line" aria-live="polite">
+              {retry ? 'Hidden while you look for a better move' : x.position?.over ? 'The game is over here'
+                : best ? <><i className="best-key" /><b>{best.line[0]}</b> <span>{formatScore(score ?? best.score)}</span> {best.line.slice(1, 6).join(' ')}</> : 'Thinking…'}
+            </span>
+          )}
+        </div>
         <div className="nav-row">
           <button className="btn icon" aria-label="First position" onClick={() => { x.reset(); setPly(0) }}><Icon name="first" size={18} /></button>
           <button className="btn icon" aria-label="Previous move" onClick={() => (x.branch ? x.go(x.branch.at - 1) : setPly(ply - 1))}><Icon name="prev" size={18} /></button>
@@ -235,10 +275,13 @@ function Review({ game, setGame }: { game: FullGame; setGame: (g: FullGame) => v
           <button className="btn icon" aria-label="Flip board" onClick={() => setSide(side === 'white' ? 'black' : 'white')}><Icon name="flip" size={18} /></button>
           {tab !== 'report' && a && <button className="btn grow" disabled={!nextKey} onClick={() => { x.reset(); setPly(nextKey!) }}>Next key moment</button>}
         </div>
+        </div>
       </aside>
     </div>
   )
 }
+
+const PIECE: Record<string, string> = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen' }
 
 function clock(s: number): string {
   const m = Math.floor(s / 60), h = Math.floor(m / 60)

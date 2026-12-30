@@ -7,9 +7,9 @@ export interface Branch { baseFen: string; steps: Position[]; at: number }
 
 /**
  * Free exploration from a position: play moves, step through them, ask the engine.
- * ``branch`` is null while the user is simply looking at ``baseFen``.
+ * ``branch`` is null while the user is simply looking at ``baseFen``, which is only evaluated on request.
  */
-export function useExplorer(baseFen: string) {
+export function useExplorer(baseFen: string, evaluateBase = false) {
   const { toastError } = useApp()
   const [branch, setBranch] = useState<Branch | null>(null)
   const [pos, setPos] = useState<Position | null>(null)
@@ -30,14 +30,14 @@ export function useExplorer(baseFen: string) {
     return () => { on = false }
   }, [fen, toastError])
 
-  // evaluate side-line positions only: game positions already have a score
-  const inBranch = !!branch
+  // game positions already have a score, so they are evaluated only when the best move is wanted too
+  const wanted = !!branch || evaluateBase
   useEffect(() => {
-    if (!inBranch) return
+    if (!wanted) return
     let on = true
     api.evaluate(fen).then((e) => { if (on) setEv(e) }).catch(toastError)
     return () => { on = false }
-  }, [fen, inBranch, toastError])
+  }, [fen, wanted, toastError])
 
   const play = useCallback(async (uci: string) => {
     const t = ++token.current

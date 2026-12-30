@@ -13,10 +13,11 @@ SITE="$TMP/site/latest/download"
 mkdir -p "$SITE"
 cp "$ROOT/release/tempo-$PLATFORM.tar.gz" "$ROOT/scripts/install.sh" "$ROOT/scripts/install.ps1" "$SITE/"
 (cd "$SITE" && sha *.tar.gz >SHA256SUMS)
-"$PY" -m http.server 8455 --bind 127.0.0.1 -d "$(native "$TMP/site")" >/dev/null 2>&1 &
+"$PY" -m http.server 8455 --bind 127.0.0.1 -d "$(native "$TMP/site")" >"$TMP/server.log" 2>&1 &
 SERVER=$!
 trap 'kill $SERVER 2>/dev/null || true' EXIT
-sleep 2
+for _ in $(seq 60); do curl -fsS -o /dev/null http://127.0.0.1:8455/latest/download/SHA256SUMS 2>/dev/null && break; sleep 1; done
+curl -fsS -o /dev/null http://127.0.0.1:8455/latest/download/SHA256SUMS || { echo "FAILED: the test download server did not start"; cat "$TMP/server.log"; exit 1; }
 
 export TEMPO_HOME="$(native "$TMP")/Tempo home" TEMPO_APPS_DIR="$(native "$TMP")/Apps" TEMPO_CONFIG_DIR="$(native "$TMP")/config"
 export TEMPO_RELEASES=http://127.0.0.1:8455 TEMPO_LATEST=http://127.0.0.1:8455/none TEMPO_PORT=8477 TEMPO_NO_OPEN=1
@@ -25,7 +26,10 @@ API=http://127.0.0.1:8477/api
 logs() { cat "$TEMPO_HOME/update.log" "$TEMPO_HOME/data/tempo.log" 2>/dev/null || true; }
 die() { echo "FAILED: $1"; logs; exit 1; }
 healthy() {
-  curl -fsS "$API/health" | tee /dev/stderr | grep -q '"ok":true' || die "the engine does not run"
+  local health
+  health="$(curl -fsS "$API/health")" || die "Tempo does not answer"
+  echo "$health"
+  [[ "$health" == *'"ok":true'* ]] || die "the engine does not run"
   curl -fsS http://127.0.0.1:8477/review | grep -q '<div id="root">' || die "the page is missing"
 }
 

@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api'
+import { AppSection } from '../components/AppVersion'
+import { ChatGPTSettings } from '../components/ChatGPT'
 import { useApp } from '../store'
 import type { Profile } from '../types'
 
@@ -24,7 +26,9 @@ export default function SettingsPage() {
           <input type="number" min={1} max={200} value={p.dailyGoal} onChange={(e) => setP({ ...p, dailyGoal: Math.max(1, Math.min(200, +e.target.value || 1)) })} /></label>
         <button className="btn primary">Save</button>
       </form>
-      <p className="small muted">Engine: {health?.engine?.ok ? health.engine.name : 'not available'}. Your data stays in {health?.dataDir ?? 'the data folder'}.</p>
+      <ChatGPTSettings />
+      <AppSection />
+      <p className="small muted">Engine: {health?.engine?.ok ? health.engine.name : 'not available'}. Your games and training are in {health?.dataDir ?? 'the data folder'}.</p>
     </div>
   )
 }

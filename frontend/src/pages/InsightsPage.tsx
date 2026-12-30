@@ -4,7 +4,7 @@ import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YA
 import { api } from '../api'
 import { outcomeText, plural, shortDate } from '../lib/format'
 import { useApp } from '../store'
-import type { Insights } from '../types'
+import type { Habit, Insights } from '../types'
 
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
 
@@ -12,6 +12,8 @@ export default function InsightsPage() {
   const { toastError } = useApp()
   const navigate = useNavigate()
   const [d, setD] = useState<Insights | null>(null)
+  const [habits, setHabits] = useState<Habit[]>([])
+  useEffect(() => { api.habits().then(setHabits).catch(() => undefined) }, [])
   useEffect(() => { api.insights().then(setD).catch(toastError) }, [toastError])
   if (!d) return <div className="page narrow" />
   if (!d.analysed) {
@@ -59,6 +61,18 @@ export default function InsightsPage() {
           </div>
         )}
       </section>
+
+      {habits.length > 0 && (
+        <section>
+          <h2>How you think</h2>
+          <p className="muted">Thinking habits the coach noticed when you explained your moves.</p>
+          <ul className="habits">{habits.map((h) => (
+            <li key={h.id}><span>{h.text}</span>
+              {h.gameId && h.ply ? <Link className="small" to={`/review/${h.gameId}?ply=${h.ply}&coach=1`}>{h.about}</Link> : <span className="small muted">{h.about}</span>}
+              <button className="btn ghost small" aria-label={`Remove: ${h.text}`} onClick={() => api.forgetHabit(h.id).then(setHabits).catch(toastError)}>Remove</button></li>
+          ))}</ul>
+        </section>
+      )}
 
       <div className="two">
         <section className="card">

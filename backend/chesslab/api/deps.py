@@ -9,6 +9,7 @@ from fastapi import HTTPException
 from ..coach.analysis import AnalysisService
 from ..coach.library import GameLibrary
 from ..coach.training import Trainer
+from ..coach.tutor import Tutor
 from ..experiments.runner import ExperimentManager
 from ..games import GameManager
 from ..models import VariantSpec
@@ -25,6 +26,7 @@ class AppState:
     trainer: Trainer
     analysis: AnalysisService
     profiles: JsonRepo
+    tutor: Tutor
 
 
 _state: Optional[AppState] = None

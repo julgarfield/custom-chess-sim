@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Installs release/tempo-<platform>.tar.gz into a temporary folder the way a user would, then updates
+# from inside the app, and checks that everything works and that data is kept.
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+PLATFORM="$1"
+TMP="$(mktemp -d)"
+PY="$(command -v python3 || command -v python)"
+native() { if command -v cygpath >/dev/null; then cygpath -m "$1"; else echo "$1"; fi; }
+sha() { if command -v sha256sum >/dev/null; then sha256sum "$@"; else shasum -a 256 "$@"; fi; }
+
+SITE="$TMP/site/latest/download"
+mkdir -p "$SITE"
+cp "$ROOT/release/tempo-$PLATFORM.tar.gz" "$ROOT/scripts/install.sh" "$ROOT/scripts/install.ps1" "$SITE/"
+(cd "$SITE" && sha *.tar.gz >SHA256SUMS)
+"$PY" -m http.server 8455 --bind 127.0.0.1 -d "$(native "$TMP/site")" >/dev/null 2>&1 &
+SERVER=$!
+trap 'kill $SERVER 2>/dev/null || true' EXIT
+sleep 2
+
+export TEMPO_HOME="$(native "$TMP")/Tempo home" TEMPO_APPS_DIR="$(native "$TMP")/Apps" TEMPO_CONFIG_DIR="$(native "$TMP")/config"
+export TEMPO_RELEASES=http://127.0.0.1:8455 TEMPO_LATEST=http://127.0.0.1:8455/none TEMPO_PORT=8477 TEMPO_NO_OPEN=1
+API=http://127.0.0.1:8477/api
+
+logs() { cat "$TEMPO_HOME/update.log" "$TEMPO_HOME/data/tempo.log" 2>/dev/null || true; }
+die() { echo "FAILED: $1"; logs; exit 1; }
+healthy() {
+  curl -fsS "$API/health" | tee /dev/stderr | grep -q '"ok":true' || die "the engine does not run"
+  curl -fsS http://127.0.0.1:8477/review | grep -q '<div id="root">' || die "the page is missing"
+}
+
+echo "== install"
+if [[ "$PLATFORM" == windows* ]]; then
+  powershell -NoProfile -ExecutionPolicy Bypass -Command "irm $TEMPO_RELEASES/latest/download/install.ps1 | iex" || die "install"
+else
+  curl -fsSL "$TEMPO_RELEASES/latest/download/install.sh" | bash || die "install"
+fi
+healthy
+curl -fsS -X PUT -H 'Content-Type: application/json' -d '{"name":"Kept"}' "$API/profile" >/dev/null
+
+echo "== update from inside the app"
+curl -fsS -X POST "$API/update"
+for _ in $(seq 180); do sleep 1; grep -q "Done\." "$TEMPO_HOME/update.log" && break; done
+grep -q "Done\." "$TEMPO_HOME/update.log" || die "update"
+healthy
+curl -fsS "$API/profile" | grep -q Kept || die "data was lost"
+[[ ! -e "$TEMPO_HOME/app.old" ]] || die "the previous version was left behind"
+
+echo "== quit"
+curl -fsS -X POST "$API/quit"
+sleep 5
+! curl -fsS "$API/version" 2>/dev/null || die "still running"
+echo; echo "Everything works."

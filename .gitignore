@@ -24,3 +24,6 @@ data/
 
 # Local Claude settings
 .claude/settings.local.json
+
+# Release archives (scripts/package.sh)
+/release/

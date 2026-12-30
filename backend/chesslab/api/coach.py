@@ -142,6 +142,7 @@ async def delete_game(gid: str):
     st = state()
     st.analysis.drop(gid)
     st.library.delete(gid)
+    st.tutor.threads.delete(f"game-{gid}")
     st.trainer.remove_game(gid)
     return {"ok": True}
 

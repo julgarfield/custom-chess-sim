@@ -372,3 +372,21 @@ export interface Insights {
 }
 
 export interface Profile { id: string; name: string; chesscom: string; lichess: string; dailyGoal: number }
+
+/** Tempo's use of the person's ChatGPT account. Tokens never reach the page. */
+export interface ChatGPTStatus {
+  signedIn: boolean; email: string | null; planAllowed: boolean; pending: boolean; error: string | null
+  remembered: string | null; welcomed: boolean; model: string | null; usageUrl: string
+}
+export interface About {
+  kind: 'review' | 'play' | 'mistake' | 'analysis'; id?: string; ply?: number
+  baseFen?: string; line?: string[]; revealed?: boolean
+}
+export interface ChatMessage { role: 'user' | 'assistant'; text: string; about: string; at: number }
+export interface Habit { id: string; text: string; about: string; gameId: string | null; ply: number | null; at: number }
+export type TutorEvent =
+  | { type: 'status'; text: string }
+  | { type: 'delta'; text: string }
+  | { type: 'done'; habit: Habit | null; empty: boolean }
+  | { type: 'error'; code: 'signin' | 'plan' | 'limit' | 'retry' | 'error'; text: string }
+export interface AppVersion { version: string; installed: boolean; canQuit: boolean; update: string | null; releases: string }

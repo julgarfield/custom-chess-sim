@@ -2,22 +2,54 @@
 
 A local chess site for getting better. It reviews your games move by move, explains what went wrong
 in plain language, and turns your own mistakes into puzzles that come back until you stop making them.
-It runs on your machine with a strong engine; there are no accounts.
+It runs on your own computer with a strong engine. If you have a ChatGPT plan, you can also talk your
+games through with an AI coach.
+
+## Install
+
+You don't need to know anything about programming. Copy one line, paste it, press Enter, and Tempo opens
+in your browser a minute or two later.
+
+**Mac:** open the Terminal app (press ⌘ Space, type `Terminal`, press Return) and paste:
+
+```bash
+curl -fsSL https://github.com/julgarfield/custom-chess-sim/releases/latest/download/install.sh | bash
+```
+
+**Windows:** open PowerShell (press the Windows key, type `PowerShell`, press Enter) and paste:
+
+```powershell
+irm https://github.com/julgarfield/custom-chess-sim/releases/latest/download/install.ps1 | iex
+```
+
+**Linux** (64-bit Intel or AMD): use the Mac line.
+
+| | |
+|---|---|
+| **Open it again** | Mac: Spotlight, or Applications in your home folder. Windows: Start menu or desktop. |
+| **Get your games** | On the Review page, type your chess.com or Lichess username. |
+| **Turn on the AI coach** | Settings → **Continue with ChatGPT**, and sign in with your own account. |
+| **Update** | Settings → **Update now**, when a green dot shows. Pasting the install line again does the same. Your games are kept. |
+| **Quit** | Settings → **Quit Tempo**. Closing the tab leaves it running quietly. |
+| **Uninstall** | Quit, then delete the Tempo app or shortcut and the folder listed under [Your data](#your-data). That folder holds your games too. |
+
+Everyone who installs Tempo has their own copy, with their own games, training and ChatGPT sign-in.
 
 | Section | What it does |
 |---|---|
 | **Home** | Today's training goal and streak, the weakness most worth working on, your recent games. |
 | **Play** | Games against bots from about 600 to full strength. An optional coach comments on each of your moves, gives hints in two steps (the piece, then the move) and lets you take moves back. Finished games are saved and reviewed. |
 | **Review** | Import games from chess.com or Lichess by username, or paste PGN. Each review has accuracy, move labels, an evaluation graph, an explanation of each move, and the better line to step through. You can retry a mistake or play your own moves from any position. There is also a free analysis board. |
+| **Coach** | Talk to ChatGPT about any move, position or game. Say what you were thinking, and it looks for where the thought went wrong. Available in Play, Review, Train and Analysis. |
 | **Train** | Your own mistakes on a spaced-repetition schedule, tactics by theme, ten opening lessons with the reason for each move, and ten essential endgames played out against the engine. |
-| **Insights** | Which kinds of mistake repeat, accuracy over time and by phase, and results by opening. |
+| **Insights** | Which kinds of mistake repeat, accuracy over time and by phase, results by opening, and thinking habits the coach noticed. |
 | **Variant Lab** | The custom-piece sandbox this project began as, kept separate from your training. See [below](#variant-lab). |
 
 Built on [Fairy-Stockfish](https://github.com/fairy-stockfish/Fairy-Stockfish) (search and evaluation),
 [pyffish](https://pypi.org/project/pyffish/) (rules for every variant) and
 [python-chess](https://python-chess.readthedocs.io/) (PGN and standard-chess analysis).
 
-## Quick start
+## Run it from source
 
 Requirements: macOS or Linux, Python 3.11–3.13, [uv](https://docs.astral.sh/uv/), Node.js 18+, git,
 make and a C++17 compiler (Xcode Command Line Tools on macOS).
@@ -72,6 +104,9 @@ backend/chesslab/
     library.py          saved games, PGN, chess.com and Lichess import
     training.py         spaced repetition, tactics, endgame drills, streaks
     insights.py         patterns across all reviewed games
+    chatgpt.py          signing in with ChatGPT, and streaming answers from it
+    tutor.py            conversations: gives ChatGPT the engine's findings, keeps threads and habits
+  launch.py           starts the installed app in the background and opens the browser
   api/                FastAPI REST + WebSocket routes
   seed/               example pieces and variants installed on first run
 frontend/src/
@@ -109,13 +144,56 @@ label, an explanation and a theme such as "leaving pieces undefended" or "forks"
 
 * **Explanations are derived, not generated.** Every sentence comes from the engine's lines and the
   pieces on the board: what a move leaves hanging, what the reply wins, what the better move attacks. No
-  language model is involved. When there is no concrete reason to give, the text stays general.
+  language model is involved in labels and explanations; only the coach chat uses one. When there is no concrete reason to give, the text stays general.
 * **Your mistakes become training positions.** Solving one brings it back after 1, 3, 7, 21 and then 60
   days; missing it starts the schedule again. Any move about as good as the best one is accepted.
 * **Bot ratings are rough.** They map to the engine's strength limiter, not to a rating pool.
 * **What needs the internet.** Importing by username uses the public chess.com and Lichess APIs, and
-  tactics come from the Lichess puzzle API. Only the username or puzzle theme is sent. Everything else
-  works offline.
+  tactics come from the Lichess puzzle API. Only the username or puzzle theme is sent. The coach chat uses
+  ChatGPT, and Tempo asks GitHub whether there is a newer version. Everything else works offline.
+
+## The AI coach
+
+The coach uses [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source), so it
+runs on your own ChatGPT plan: no API key and no separate bill. It counts toward your plan's usage, which you
+can see under **Manage usage**.
+
+* **The engine checks the chess.** With each question, ChatGPT gets the position, the engine's evaluation
+  and best lines, and an engine check of any moves you mention. It is told to rely on those, not on its own
+  calculation. It can still be wrong; the board and the engine's evaluation are the reference.
+* **It learns how you think.** When your explanation shows a habit worth fixing, it is noted under *How you
+  think* in Insights and used in later conversations. You can remove any of them.
+* **What is sent to OpenAI:** your messages in that conversation, the game or position you ask about, and a
+  short list of your most common mistakes and habits. Nothing is sent until you sign in and write something.
+* **Where the sign-in is kept:** in a file only your user account can read (`~/.config/tempo`, or
+  `%APPDATA%\Tempo` on Windows), never in the project or data folder. Signing out deletes the sign-in.
+
+To work on the coach without an account, run the stand-in server and point Tempo at it:
+
+```bash
+cd backend && uv run python -m tests.fake_openai
+TEMPO_FAKE_OPENAI=http://127.0.0.1:8399 TEMPO_CONFIG_DIR=/tmp/tempo-dev ./scripts/dev.sh
+```
+
+## Your data
+
+| | Installed app: games, training, pieces and conversations are in `data` inside |
+|---|---|
+| Mac | `~/Library/Application Support/Tempo` |
+| Windows | `%LOCALAPPDATA%\Tempo` |
+| Linux | `~/.local/share/tempo` |
+
+When run from source, it is `./data`. To move to another computer or make a backup, quit Tempo and copy that
+`data` folder.
+
+## Publishing a new version
+
+1. Raise `__version__` in `backend/chesslab/__init__.py` and commit.
+2. Push a tag with the same number: `git tag v0.3.1 && git push origin main v0.3.1`.
+
+GitHub then builds the engine and the site for Mac (Apple and Intel), Windows and Linux, runs the tests,
+installs and updates each one the way a user would, and publishes the release
+(`.github/workflows/release.yml`). Installed copies notice it within a few hours.
 
 ## Variant Lab
 
@@ -244,8 +322,8 @@ scores them with `play_match`. Persistence, progress, cancellation and CSV expor
 User data lives in `data/` as one JSON file per game, piece, variant, position and experiment, so it is easy
 to back up or version. The REST API is documented at http://localhost:8000/docs (OpenAPI). Key routes:
 `/api/pieces`, `/api/betza/analyze`, `/api/betza/compose`, `/api/variants/compile`, `/api/games`
-(+ `/ws` for live updates), `/api/experiments` (+ `/csv`); for coaching, `/api/library`, `/api/position`, `/api/training` and
-`/api/insights`.
+(+ `/ws` for live updates), `/api/experiments` (+ `/csv`); for coaching, `/api/library`, `/api/position`, `/api/training`,
+`/api/insights`, `/api/chatgpt` and `/api/tutor`.
 
 ## Testing
 
@@ -257,12 +335,14 @@ to back up or version. The REST API is documented at http://localhost:8000/docs 
 * royal custom pieces, large boards and invalid configurations;
 * the UCI client (legal moves in custom variants, custom-material awareness, cancellation, crash recovery);
 * PGN import, game review, explanations, opening lessons, spaced repetition and endgame drills;
+* signing in with ChatGPT, token renewal, conversations and their error cases, against a stand-in server;
 * a small colour-swapped match, the statistics, and the HTTP API.
 
-`frontend/src/lib/*.test.ts` covers FEN, move and formatting helpers.
+`frontend/src/lib/*.test.ts` covers FEN, move and formatting helpers. `scripts/check_install.sh` installs a
+packaged build, updates it from inside the app and checks that data is kept.
 
 ## Licence
 
 GPL-3.0-or-later (see `LICENSE`). Fairy-Stockfish, pyffish and python-chess are GPL-3.0. The engine is built from its
-official source by `scripts/setup_engine.sh` and is not redistributed by this repository. Piece images
+official source by `scripts/setup_engine.sh`; the release downloads include that unmodified build. Piece images
 are Colin M.L. Burnett's *cburnett* set (GPLv2+, via the lichess project); see `NOTICE.md`.

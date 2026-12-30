@@ -40,7 +40,7 @@ class JsonRepo(Generic[T]):
         out = []
         for p in sorted(self.folder.glob("*.json")):
             try:
-                out.append(self.model.model_validate_json(p.read_text()))
+                out.append(self.model.model_validate_json(p.read_text(encoding="utf-8")))
             except Exception:  # corrupt file: skip rather than break the app
                 continue
         return out
@@ -52,7 +52,7 @@ class JsonRepo(Generic[T]):
             return None
         if not p.exists():
             return None
-        return self.model.model_validate_json(p.read_text())
+        return self.model.model_validate_json(p.read_text(encoding="utf-8"))
 
     def save(self, item: T) -> T:
         item_id = getattr(item, "id")
@@ -60,7 +60,7 @@ class JsonRepo(Generic[T]):
         p.parent.mkdir(parents=True, exist_ok=True)
         tmp = p.with_suffix(".tmp")
         with self._lock:
-            tmp.write_text(item.model_dump_json(indent=2))
+            tmp.write_text(item.model_dump_json(indent=2), encoding="utf-8")
             os.replace(tmp, p)
         return item
 
@@ -126,11 +126,11 @@ def seed_examples(stores: Stores) -> None:
     if marker.exists():
         return
     for p in sorted((seed_dir / "pieces").glob("*.json")):
-        piece = PieceDef.model_validate_json(p.read_text())
+        piece = PieceDef.model_validate_json(p.read_text(encoding="utf-8"))
         if not stores.pieces.get(piece.id):
             stores.pieces.save(piece)
     for p in sorted((seed_dir / "variants").glob("*.json")):
-        v = VariantSpec.model_validate_json(p.read_text())
+        v = VariantSpec.model_validate_json(p.read_text(encoding="utf-8"))
         if v.id and not stores.variants.get(v.id):
             stores.variants.save(v)
-    marker.write_text(json.dumps({"seededAt": time.time()}))
+    marker.write_text(json.dumps({"seededAt": time.time()}), encoding="utf-8")

@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api, ApiError, errorText } from '../api'
 import { BranchPanel } from '../components/BranchPanel'
 import { CoachCard, CoachSays } from '../components/Coach'
+import { CoachChat, type Starter } from '../components/CoachChat'
 import { EvalBar } from '../components/EvalBar'
 import { EvalGraph } from '../components/EvalGraph'
 import { Icon } from '../components/Icons'
@@ -13,7 +14,7 @@ import { parseUci } from '../lib/fen'
 import { plural, resultText, shortDate, timeControl } from '../lib/format'
 import { useExplorer } from '../lib/useExplorer'
 import { useApp } from '../store'
-import type { Color, FullGame, Judgement } from '../types'
+import type { About, Color, FullGame, Judgement } from '../types'
 
 export default function ReviewPage() {
   const { id = '' } = useParams()
@@ -44,7 +45,7 @@ function Review({ game, setGame }: { game: FullGame; setGame: (g: FullGame) => v
   const a = game.analysis
   const n = game.moves.length
   const [ply, setPlyRaw] = useState(() => Math.max(0, Math.min(n, +(params.get('ply') ?? 0) || 0)))
-  const [tab, setTab] = useState<'report' | 'moves'>(params.get('ply') ? 'moves' : 'report')
+  const [tab, setTab] = useState<'report' | 'moves' | 'coach'>(params.get('coach') ? 'coach' : params.get('ply') ? 'moves' : 'report')
   const [side, setSide] = useState<Color>(game.userColor ?? 'white')
   const [retry, setRetry] = useState<{ tried?: { uci: string; after: string; j: Judgement | null } } | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -73,7 +74,7 @@ function Review({ game, setGame }: { game: FullGame; setGame: (g: FullGame) => v
       if (!d) return
       e.preventDefault()
       if (x.branch) { if (d < 0 && x.branch.at === 0) x.reset(); else x.go(x.branch.at + d) }
-      else { setTab('moves'); setPly(ply + d) }
+      else { setTab((t) => (t === 'coach' ? t : 'moves')); setPly(ply + d) }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -127,6 +128,17 @@ function Review({ game, setGame }: { game: FullGame; setGame: (g: FullGame) => v
   }
   const mistakes = game.trainingPlies.length
 
+  // what the coach is asked about: the move shown, or the last one tried on the board
+  const line = tried ? [tried.uci] : x.branch && x.branch.at > 0 ? x.branch.steps.slice(0, x.branch.at).map((s) => s.uci!) : []
+  const about: About = { kind: 'review', id: game.id, ply, ...(line.length ? { baseFen: tried ? beforeFen : x.branch!.baseFen, line } : {}) }
+  const own = !!move && (!game.userColor || colorAt(ply) === game.userColor)
+  const starters: Starter[] = line.length ? [{ label: 'Is this better?', send: 'Is this better than what happened in the game? Why?' }, { label: 'My idea here', draft: 'My idea here is ' }]
+    : !move ? [{ label: 'What decided this game?', send: 'What decided this game, and what is the one thing I should learn from it?' }, { label: 'My plan was…', draft: 'My plan in this game was ' }]
+      : own ? [{ label: 'What I was thinking', draft: `I played ${move.san} because ` },
+        c && isBad(c.label) ? { label: "What's wrong with it?", send: `What's wrong with ${move.san}?` } : { label: 'Was this a good move?', send: `What was good or bad about ${move.san}?` },
+        { label: 'What should I look for?', send: 'What should I have been looking for in this position before I moved?' }]
+        : [{ label: "What's the idea?", send: `What is the idea behind ${move.san}?` }, { label: 'How should I answer it?', send: `How should I think about answering ${move.san}?` }]
+
   return (
     <div className="page board-page">
       <BoardStage top={strip(side === 'white' ? 'black' : 'white')} bottom={strip(side)} bar={<EvalBar score={score} orientation={side} />}>
@@ -140,6 +152,7 @@ function Review({ game, setGame }: { game: FullGame; setGame: (g: FullGame) => v
             <div className="seg">
               <button className={tab === 'report' ? 'on' : ''} aria-pressed={tab === 'report'} onClick={() => { setTab('report'); setRetry(null); x.reset() }}>Report</button>
               <button className={tab === 'moves' ? 'on' : ''} aria-pressed={tab === 'moves'} onClick={() => setTab('moves')}>Moves</button>
+              <button className={tab === 'coach' ? 'on' : ''} aria-pressed={tab === 'coach'} onClick={() => setTab('coach')}>Coach</button>
             </div>
           </div>
           <span className="small muted">{[resultText(game), shortDate(game.playedAt), timeControl(game.timeControl)].filter(Boolean).join(' · ')}</span>
@@ -162,9 +175,18 @@ function Review({ game, setGame }: { game: FullGame; setGame: (g: FullGame) => v
         )}
 
         {a && tab === 'report' && <Report game={game} />}
-        {a && <EvalGraph wins={a.wins} scores={a.scores} moves={a.moves} current={ply} onSelect={(p) => { setTab('moves'); x.reset(); setPly(p) }} />}
+        {a && tab !== 'coach' && <EvalGraph wins={a.wins} scores={a.scores} moves={a.moves} current={ply} onSelect={(p) => { setTab('moves'); x.reset(); setPly(p) }} />}
 
-        {tab === 'report' && a ? (
+        {tab === 'coach' ? (
+          <>
+            <div className="talk-about">
+              {tried?.j ? <><MoveClassIcon c={tried.j} size={22} /><b>Your new try</b></>
+                : x.branch ? <><b>{x.step?.san ?? 'Start of the line'}</b><span className="muted">tried on the board</span><button className="btn ghost small right" onClick={x.reset}>Back to the game</button></>
+                  : move ? <>{c && <MoveClassIcon c={c} size={22} />}<b>{move.san}</b>{c && <span className="muted">{CLASS_META[c.label].name}</span>}</> : <b>The whole game</b>}
+            </div>
+            <CoachChat about={about} starters={starters} />
+          </>
+        ) : tab === 'report' && a ? (
           <div className="stack">
             <button className="btn primary big" onClick={() => { setTab('moves'); setPly(nextKey ?? 1) }}>
               {key.length ? `Go through ${plural(key.length, 'key moment')}` : 'Go through the moves'}
@@ -197,6 +219,7 @@ function Review({ game, setGame }: { game: FullGame; setGame: (g: FullGame) => v
                     <div className="row">
                       <button className="btn" onClick={() => setRetry({})}>Try again</button>
                       {c.pv.length > 0 && <button className="btn" onClick={() => x.load(beforeFen, c.pv)}>Show the better line</button>}
+                      {own && <button className="btn" onClick={() => setTab('coach')}>Talk it through</button>}
                     </div>
                   )}
                 </CoachCard>
@@ -210,7 +233,7 @@ function Review({ game, setGame }: { game: FullGame; setGame: (g: FullGame) => v
           <button className="btn icon" aria-label="Next move" onClick={() => (x.branch ? x.go(x.branch.at + 1) : setPly(ply + 1))}><Icon name="next" size={18} /></button>
           <button className="btn icon" aria-label="Last position" onClick={() => { x.reset(); setPly(n) }}><Icon name="last" size={18} /></button>
           <button className="btn icon" aria-label="Flip board" onClick={() => setSide(side === 'white' ? 'black' : 'white')}><Icon name="flip" size={18} /></button>
-          {tab === 'moves' && a && <button className="btn grow" disabled={!nextKey} onClick={() => { x.reset(); setPly(nextKey!) }}>Next key moment</button>}
+          {tab !== 'report' && a && <button className="btn grow" disabled={!nextKey} onClick={() => { x.reset(); setPly(nextKey!) }}>Next key moment</button>}
         </div>
       </aside>
     </div>

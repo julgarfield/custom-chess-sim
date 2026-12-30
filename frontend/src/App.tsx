@@ -1,4 +1,6 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
+import { api } from './api'
+import { ChatGPTWelcome } from './components/ChatGPT'
 import { Link, NavLink, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import { Icon, type IconName } from './components/Icons'
 import { glyphUrl } from './components/PieceImage'
@@ -35,6 +37,8 @@ export default function App() {
   const { pathname } = useLocation()
   useEffect(() => { window.scrollTo(0, 0) }, [pathname])
   const engine = health?.engine
+  const [update, setUpdate] = useState<string | null>(null)
+  useEffect(() => { api.version(true).then((v) => setUpdate(v.installed ? v.update : null)).catch(() => undefined) }, [])
   return (
     <div className="shell">
       <nav className="side" aria-label="Main">
@@ -44,7 +48,7 @@ export default function App() {
         ))}
         <div className="side-gap" />
         <NavLink to="/lab" className="side-link minor"><Icon name="lab" /><span>Variant Lab</span></NavLink>
-        <NavLink to="/settings" className="side-link minor"><Icon name="settings" /><span>Settings</span></NavLink>
+        <NavLink to="/settings" className="side-link minor"><Icon name="settings" /><span>Settings</span>{update && <span className="dot" title={`Version ${update} is available`} aria-label="Update available" />}</NavLink>
       </nav>
       <main className="main">
         {engine && !engine.ok && (
@@ -78,6 +82,7 @@ export default function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
+      <ChatGPTWelcome />
     </div>
   )
 }

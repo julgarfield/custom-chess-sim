@@ -1,4 +1,5 @@
 import type {
+  About, AppVersion, ChatGPTStatus, ChatMessage, Habit, TutorEvent,
   BetzaAnalysis, Color, CompiledVariant, Evaluation, Experiment, FullGame, GameState, GameSummary, Insights, Judgement,
   MistakeItem, MoveComponent, OpeningLesson, PieceDef, PlayerConfig, Position, Profile, SavedPosition, Tactic,
   TrainingHome, TrainingStats, VariantSpec,
@@ -23,7 +24,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
       body: body !== undefined ? JSON.stringify(body) : undefined,
     })
   } catch {
-    throw new ApiError('Cannot reach the backend. Is the server running on port 8000?', [], 0)
+    throw new ApiError('Tempo is not running. Open it again to continue.', [], 0)
   }
   const text = await res.text()
   let data: any = null
@@ -98,11 +99,47 @@ export const api = {
     request<TrainingStats>('POST', '/training/log', { kind, theme, success }),
   insights: () => request<Insights>('GET', '/insights'),
 
+  chatgpt: () => request<ChatGPTStatus>('GET', '/chatgpt'),
+  chatgptSignIn: (returnTo: string, otherAccount = false) => request<{ url: string }>('POST', '/chatgpt/signin', { returnTo, otherAccount }),
+  chatgptCancel: () => request<ChatGPTStatus>('POST', '/chatgpt/cancel'),
+  chatgptSignOut: () => request<ChatGPTStatus & { confirmed: boolean }>('POST', '/chatgpt/signout'),
+  chatgptModels: () => request<{ models: { id: string; name: string }[]; selected: string }>('GET', '/chatgpt/models'),
+  chatgptUpdate: (c: { model?: string; welcomed?: boolean }) => request<ChatGPTStatus>('PATCH', '/chatgpt', c),
+  tutorThread: (a: About) => request<{ id: string; about: string; messages: ChatMessage[] }>('POST', '/tutor/thread', a),
+  tutorClear: (a: About) => request('POST', '/tutor/clear', a),
+  habits: () => request<Habit[]>('GET', '/tutor/habits'),
+  forgetHabit: (id: string) => request<Habit[]>('DELETE', `/tutor/habits/${id}`),
+
+  version: (check = false) => request<AppVersion>('GET', `/version?check=${check}`),
+  quit: () => request('POST', '/quit'),
+  update: () => request('POST', '/update'),
+
   experiments: () => request<Experiment[]>('GET', '/experiments'),
   experiment: (id: string, games = false) => request<Experiment>('GET', `/experiments/${id}?games=${games ? 1 : 0}`),
   startExperiment: (cfg: unknown) => request<Experiment>('POST', '/experiments', cfg),
   cancelExperiment: (id: string) => request<Experiment>('POST', `/experiments/${id}/cancel`),
   deleteExperiment: (id: string) => request('DELETE', `/experiments/${id}`),
+}
+
+/** Ask the AI coach; the answer arrives piece by piece. */
+export async function askTutor(about: About, message: string, onEvent: (e: TutorEvent) => void, signal: AbortSignal): Promise<void> {
+  const res = await fetch('/api/tutor/ask', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ about, message }), signal,
+  })
+  if (!res.ok || !res.body) {
+    const d = await res.json().catch(() => null)
+    throw new ApiError(typeof d?.detail === 'string' ? d.detail : `HTTP ${res.status}`, [], res.status)
+  }
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader()
+  let buf = ''
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) return
+    buf += value
+    const parts = buf.split('\n\n')
+    buf = parts.pop()!
+    for (const p of parts) if (p.startsWith('data: ')) onEvent(JSON.parse(p.slice(6)))
+  }
 }
 
 export function gameSocketUrl(id: string): string {

@@ -63,7 +63,7 @@ class Job:
             return
         self._last_save = now
         tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(self.data))
+        tmp.write_text(json.dumps(self.data), encoding="utf-8")
         tmp.replace(self.path)
 
     def public(self, include_games: bool = False) -> dict:
@@ -115,7 +115,7 @@ class ExperimentManager:
         folder.mkdir(parents=True, exist_ok=True)
         for p in folder.glob("*.json"):
             try:
-                data = json.loads(p.read_text())
+                data = json.loads(p.read_text(encoding="utf-8"))
             except Exception:
                 continue
             if data.get("status") in ("running", "queued"):

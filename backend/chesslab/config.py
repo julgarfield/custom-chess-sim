@@ -8,7 +8,11 @@ from pathlib import Path
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 PROJECT_ROOT = BACKEND_DIR.parent
 
-DATA_DIR = Path(os.environ.get("CHESSLAB_DATA_DIR", PROJECT_ROOT / "data")).resolve()
+# The installer puts this file next to the code. An installed copy keeps its data beside the app
+# folder, so an update can replace the app without touching anyone's games.
+INSTALLED = (PROJECT_ROOT / "INSTALLED").exists()
+
+DATA_DIR = Path(os.environ.get("CHESSLAB_DATA_DIR") or (PROJECT_ROOT.parent if INSTALLED else PROJECT_ROOT) / "data").resolve()
 CACHE_DIR = DATA_DIR / "cache"
 VARIANT_CACHE_DIR = CACHE_DIR / "variants"
 FRONTEND_DIST = PROJECT_ROOT / "frontend" / "dist"
@@ -18,6 +22,21 @@ MAX_FILES = 12
 MAX_RANKS = 10
 MIN_FILES = 4
 MIN_RANKS = 4
+
+
+def private_dir() -> Path:
+    """Where sign-ins are kept: the user's own config folder, never the project or data folder."""
+    if os.environ.get("TEMPO_CONFIG_DIR"):
+        return Path(os.environ["TEMPO_CONFIG_DIR"])
+    if os.name == "nt":
+        return Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming") / "Tempo"
+    return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "tempo"
+
+
+def fake_openai() -> dict:
+    """Development only: point the sign-in at a stand-in on this computer (tests/fake_openai.py)."""
+    url = os.environ.get("TEMPO_FAKE_OPENAI", "")
+    return {"issuer": url, "api": f"{url}/v1"} if url.startswith("http://127.0.0.1:") else {}
 
 
 def engine_path() -> str | None:

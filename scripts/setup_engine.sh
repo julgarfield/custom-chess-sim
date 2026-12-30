@@ -33,7 +33,8 @@ git -C "$SRC_DIR" checkout --quiet "$FSF_COMMIT"
 echo "Building Fairy-Stockfish ($FSF_COMMIT) ARCH=$ARCH COMP=$COMP largeboards=yes ..."
 make -C "$SRC_DIR/src" -j"$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)" build ARCH="$ARCH" COMP="$COMP" largeboards=yes >"$ROOT/engine/build.log" 2>&1 \
   || { echo "Build failed, see engine/build.log"; exit 1; }
-cp "$SRC_DIR/src/stockfish" "$BIN_DIR/fairy-stockfish"
+EXE=""; [[ -f "$SRC_DIR/src/stockfish.exe" ]] && EXE=".exe"
+cp "$SRC_DIR/src/stockfish$EXE" "$BIN_DIR/fairy-stockfish$EXE"
 cp "$SRC_DIR/Copying.txt" "$BIN_DIR/COPYING-fairy-stockfish.txt" 2>/dev/null || true
 echo "Installed: $BIN_DIR/fairy-stockfish"
-printf 'uci\nquit\n' | "$BIN_DIR/fairy-stockfish" | head -1
+printf 'uci\nquit\n' | "$BIN_DIR/fairy-stockfish$EXE" | head -1

@@ -347,7 +347,7 @@ def compile_variant(spec: VariantSpec, get_piece) -> CompiledVariant:
     path = config.VARIANT_CACHE_DIR / f"{key}.ini"
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(ini)
+        path.write_text(ini, encoding="utf-8")
     return CompiledVariant(key, ini, spec, fen, letters, warnings)
 
 
@@ -357,5 +357,5 @@ def ini_path(compiled: CompiledVariant) -> str | None:
     path = config.VARIANT_CACHE_DIR / f"{compiled.key}.ini"
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(compiled.ini)
+        path.write_text(compiled.ini, encoding="utf-8")
     return str(path)

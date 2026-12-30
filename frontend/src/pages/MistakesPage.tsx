@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api } from '../api'
 import { CoachSays } from '../components/Coach'
+import { CoachChat } from '../components/CoachChat'
+import { Icon } from '../components/Icons'
 import { BoardStage, MoveBoard, uciArrow } from '../components/MoveBoard'
 import { CLASS_META, MoveClassIcon } from '../components/MoveClassIcon'
 import { parseUci } from '../lib/fen'
@@ -47,6 +49,7 @@ function Solve({ item, n, total, onNext }: { item: MistakeItem; n: number; total
   const [tried, setTried] = useState<{ uci: string; fen: string; j: Judgement | null } | null>(null)
   const [recorded, setRecorded] = useState<boolean | null>(null)
   const [revealed, setRevealed] = useState(false)
+  const [talking, setTalking] = useState(false)
 
   const record = (ok: boolean) => {
     if (recorded !== null) return
@@ -101,6 +104,11 @@ function Solve({ item, n, total, onNext }: { item: MistakeItem; n: number; total
             <button className="btn grow" onClick={() => { record(false); setRevealed(true) }}>Show the answer</button>
           </div>
         )}
+        {talking ? (
+          <CoachChat about={{ kind: 'mistake', id: item.id, line: tried?.j ? [tried.uci] : [], revealed: !!done }}
+            starters={[{ label: `Why I played ${item.playedSan}`, draft: `I played ${item.playedSan} because ` },
+              done ? { label: 'How do I spot this?', send: 'How could I spot this kind of move in my games?' } : { label: 'Give me a hint', send: 'Give me a hint without telling me the move.' }]} />
+        ) : <button className="btn" onClick={() => setTalking(true)}><Icon name="chat" size={17} /> Talk to the coach</button>}
         <p className="small muted">From <Link to={`/review/${item.gameId}?ply=${item.ply + 1}`}>{item.gameTitle}</Link>
           {item.box > 0 && `, solved ${plural(item.box, 'time')} in a row`}</p>
       </aside>

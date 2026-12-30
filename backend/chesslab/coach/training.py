@@ -55,7 +55,7 @@ class Trainer:
         self.items: dict[str, TrainingItem] = {i.id: i for i in self.repo.list()}
         self._log_path = folder / "activity.json"
         try:
-            self.activity: list[dict] = json.loads(self._log_path.read_text())
+            self.activity: list[dict] = json.loads(self._log_path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             self.activity = []
 
@@ -129,7 +129,7 @@ class Trainer:
         self.activity = self.activity[-5000:]
         self._log_path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self._log_path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(self.activity))
+        tmp.write_text(json.dumps(self.activity), encoding="utf-8")
         os.replace(tmp, self._log_path)
 
     def stats(self) -> dict:

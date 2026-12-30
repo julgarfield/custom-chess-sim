@@ -3,6 +3,8 @@ import { useSearchParams } from 'react-router-dom'
 import { api, errorText } from '../api'
 import { BranchPanel } from '../components/BranchPanel'
 import { CoachSays } from '../components/Coach'
+import { CoachChat } from '../components/CoachChat'
+import { Icon } from '../components/Icons'
 import { EvalBar } from '../components/EvalBar'
 import { BoardStage, MoveBoard, uciArrow } from '../components/MoveBoard'
 import { MoveClassIcon } from '../components/MoveClassIcon'
@@ -22,12 +24,13 @@ export default function AnalysisPage() {
   const [engine, setEngine] = useState(true)
   const [baseEval, setBaseEval] = useState<Evaluation | null>(null)
   const x = useExplorer(base)
+  const [talking, setTalking] = useState(false)
   useEffect(() => { setBaseEval(null); api.evaluate(base).then(setBaseEval).catch(toastError) }, [base, toastError])
   const ev = x.branch ? x.evaluation : baseEval
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement)?.tagName === 'INPUT' || !x.branch) return
+      if (['INPUT', 'TEXTAREA'].includes((e.target as HTMLElement)?.tagName) || !x.branch) return
       if (e.key === 'ArrowLeft') x.go(x.branch.at - 1)
       if (e.key === 'ArrowRight') x.go(x.branch.at + 1)
     }
@@ -53,6 +56,10 @@ export default function AnalysisPage() {
         )}
         <label className="check"><input type="checkbox" checked={engine} onChange={(e) => setEngine(e.target.checked)} />Show the engine's best move</label>
         <button className="btn" onClick={() => setSide(side === 'white' ? 'black' : 'white')}>Flip board</button>
+        {talking ? (
+          <CoachChat about={{ kind: 'analysis', baseFen: x.branch?.baseFen ?? base, line: x.branch ? x.branch.steps.slice(0, x.branch.at).map((s) => s.uci!) : [] }}
+            starters={[{ label: "What's going on here?", send: 'What matters most in this position, for both sides?' }, { label: 'My plan is…', draft: 'My plan here is ' }]} />
+        ) : <button className="btn" onClick={() => setTalking(true)}><Icon name="chat" size={17} /> Talk to the coach</button>}
         <form className="stack tight" onSubmit={load}>
           <label className="field">Set up a position (FEN)<input type="text" className="mono" value={input} placeholder={x.fen} onChange={(e) => setInput(e.target.value)} /></label>
           {error && <div className="banner error">{error}</div>}

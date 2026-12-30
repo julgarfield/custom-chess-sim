@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api, errorText } from '../api'
 import { CoachCard, CoachSays } from '../components/Coach'
+import { CoachChat } from '../components/CoachChat'
 import { defaultEngine } from '../components/EngineSettingsForm'
 import { EvalBar } from '../components/EvalBar'
 import { Icon } from '../components/Icons'
@@ -153,6 +154,7 @@ function Playing({ game, setGame, side, flipped, onFlip, onPrefs, onNew, onRemat
   const [savedId, setSavedId] = useState<string | null>(null)
   const [showBetter, setShowBetter] = useState<number | null>(null)
   const saving = useRef(false)
+  const [talking, setTalking] = useState(false)
 
   const n = game.moves.length
   const ply = view ?? n
@@ -257,8 +259,17 @@ function Playing({ game, setGame, side, flipped, onFlip, onPrefs, onNew, onRemat
             : <CoachSays title="Good luck."><p>{side === 'white' ? 'Make your first move.' : 'White starts.'} I'll comment on each move you make.</p></CoachSays>
         ) : null}
 
-        <MoveTable moves={game.moves.map((m) => ({ san: m.san, label: game.review ? m.classification?.label : null }))} startFen={game.startFen}
-          current={ply} onSelect={(p) => setView(p >= n ? null : p)} quiet />
+        {talking ? (
+          <>
+            <div className="talk-about"><b>Coach</b><button className="btn ghost small right" onClick={() => setTalking(false)}>Back to the moves</button></div>
+            <CoachChat about={{ kind: 'play', id: game.id, ply }} starters={over
+              ? [{ label: 'What decided this game?', send: 'What decided this game?' }, { label: 'My plan was…', draft: 'My plan was ' }]
+              : [{ label: 'My plan is…', draft: 'My plan is ' }, { label: 'What should I look at?', send: "What should I be looking at here? Don't tell me the move." },
+                ...(last ? [{ label: `Why I played ${last.m.san}`, draft: `I played ${last.m.san} because ` }] : [])]} />
+          </>
+        ) : <MoveTable moves={game.moves.map((m) => ({ san: m.san, label: game.review ? m.classification?.label : null }))} startFen={game.startFen}
+          current={ply} onSelect={(p) => setView(p >= n ? null : p)} quiet />}
+        {!talking && <button className="btn" onClick={() => setTalking(true)}><Icon name="chat" size={17} /> Talk to the coach</button>}
 
         {!over && (
           <div className="row">
@@ -267,8 +278,8 @@ function Playing({ game, setGame, side, flipped, onFlip, onPrefs, onNew, onRemat
             <button className="btn icon" onClick={onFlip} aria-label="Flip board" title="Flip board"><Icon name="flip" size={17} /></button>
           </div>
         )}
-        {!over && <Toggles prefs={{ coach: game.review, evalBar: game.analysis }} onChange={onPrefs} />}
-        {!over && (resigning ? (
+        {!over && !talking && <Toggles prefs={{ coach: game.review, evalBar: game.analysis }} onChange={onPrefs} />}
+        {!over && !talking && (resigning ? (
           <div className="row"><span className="grow">Resign this game?</span>
             <button className="btn danger" onClick={() => { setResigning(false); run(api.gameAction(game.id, 'resign')) }}>Resign</button>
             <button className="btn ghost" onClick={() => setResigning(false)}>Keep playing</button></div>

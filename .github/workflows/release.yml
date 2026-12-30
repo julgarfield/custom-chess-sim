@@ -1,0 +1,84 @@
+# Builds and tests Tempo on every platform. Pushing a tag such as v0.3.0 also publishes the release
+# that the install commands in the README download. Running it by hand only builds and tests.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check that the tag matches the version
+        if: github.ref_type == 'tag'
+        run: grep -qx "__version__ = \"${GITHUB_REF_NAME#v}\"" backend/chesslab/__init__.py
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - run: npm ci && npm test && npm run build
+        working-directory: frontend
+      - uses: actions/upload-artifact@v7
+        with: { name: web, path: frontend/dist }
+
+  app:
+    needs: web
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: macos-arm64, os: macos-15, arch: apple-silicon, comp: clang }
+          - { platform: macos-x64, os: macos-15-intel, arch: x86-64-modern, comp: clang }
+          - { platform: linux-x64, os: ubuntu-22.04, arch: x86-64-modern, comp: gcc }
+          - { platform: windows-x64, os: windows-latest, arch: x86-64-modern, comp: mingw }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run: { shell: bash }
+    env:
+      ARCH: ${{ matrix.arch }}
+      COMP: ${{ matrix.comp }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - uses: msys2/setup-msys2@v2
+        if: runner.os == 'Windows'
+        with: { msystem: MINGW64, install: "git make mingw-w64-x86_64-gcc", path-type: inherit }
+      - name: Build the engine
+        if: runner.os != 'Windows'
+        run: ./scripts/setup_engine.sh
+      - name: Build the engine (Windows)
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: ./scripts/setup_engine.sh
+      - if: failure()
+        run: tail -50 engine/build.log
+      - run: uv run --python 3.12 pytest -q
+        working-directory: backend
+      - uses: actions/download-artifact@v8
+        with: { name: web, path: frontend/dist }
+      - run: ./scripts/package.sh "${{ matrix.platform }}" "$(command -v uv)"
+      - name: Install, update and quit, as a user would
+        run: ./scripts/check_install.sh "${{ matrix.platform }}"
+      - uses: actions/upload-artifact@v7
+        with: { name: "tempo-${{ matrix.platform }}", path: release/*.tar.gz }
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: app
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { pattern: "tempo-*", merge-multiple: true, path: release }
+      - run: |
+          cp scripts/install.sh scripts/install.ps1 release/
+          (cd release && sha256sum * > ../SHA256SUMS && mv ../SHA256SUMS .)
+          gh release create "$GITHUB_REF_NAME" release/* --title "Tempo ${GITHUB_REF_NAME#v}" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

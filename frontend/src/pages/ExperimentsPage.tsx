@@ -13,7 +13,7 @@ import type { Experiment, MatchSettings, VariantSpec } from '../types'
 // Categorical order validated for the dark surface (dataviz validator: all checks pass).
 const SERIES = ['#3987e5', '#d95926', '#199e70', '#c98500', '#d55181', '#0ca30c', '#9085e9', '#e66767']
 const WIN = '#0ca30c', DRAW = '#6b7380', LOSS = '#e66767'
-const AXIS = { stroke: '#4a5160', tick: { fill: '#9099a6', fontSize: 12 } }
+const AXIS = { stroke: '#57524a', tick: { fill: '#aaa69d', fontSize: 12 } }
 
 function defaultSettings(): MatchSettings {
   return {
@@ -246,7 +246,7 @@ function ExperimentDetail({ exp, onCancel, onDelete }: { exp: Experiment; onCanc
     return rows
   }, [exp]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const tooltipStyle = { background: '#23272f', border: '1px solid #323844', borderRadius: 6, color: '#e4e7eb', fontSize: 12 }
+  const tooltipStyle = { background: '#312e2a', border: '1px solid #3b3833', borderRadius: 6, color: '#f0eee9', fontSize: 12 }
 
   return (
     <>
@@ -306,14 +306,14 @@ function ExperimentDetail({ exp, onCancel, onDelete }: { exp: Experiment; onCanc
             <div className="panel-body chart-box">
               <ResponsiveContainer>
                 <BarChart data={eloData} layout="vertical" margin={{ left: 20, right: 30 }}>
-                  <CartesianGrid horizontal={false} stroke="#2a2f38" />
+                  <CartesianGrid horizontal={false} stroke="#3b3833" />
                   <XAxis type="number" {...AXIS} />
                   <YAxis type="category" dataKey="name" width={130} {...AXIS} />
-                  <ReferenceLine x={0} stroke="#9099a6" />
+                  <ReferenceLine x={0} stroke="#aaa69d" />
                   <Tooltip contentStyle={tooltipStyle} cursor={{ fill: 'rgba(255,255,255,0.04)' }}
                     formatter={(v: any, _n, p: any) => [`${v > 0 ? '+' : ''}${v}${p.payload.censored ? ' (bound: all games won/lost)' : ''}`, 'Elo']} />
                   <Bar dataKey="elo" fill={SERIES[0]} radius={4} barSize={18} isAnimationActive={false}>
-                    <ErrorBar dataKey="err" width={6} stroke="#e4e7eb" direction="x" />
+                    <ErrorBar dataKey="err" width={6} stroke="#f0eee9" direction="x" />
                   </Bar>
                 </BarChart>
               </ResponsiveContainer>
@@ -324,14 +324,14 @@ function ExperimentDetail({ exp, onCancel, onDelete }: { exp: Experiment; onCanc
             <div className="panel-body chart-box">
               <ResponsiveContainer>
                 <BarChart data={wdlData} layout="vertical" margin={{ left: 20, right: 20 }}>
-                  <CartesianGrid horizontal={false} stroke="#2a2f38" />
+                  <CartesianGrid horizontal={false} stroke="#3b3833" />
                   <XAxis type="number" domain={[0, 100]} unit="%" {...AXIS} />
                   <YAxis type="category" dataKey="name" width={130} {...AXIS} />
                   <Tooltip contentStyle={tooltipStyle} cursor={{ fill: 'rgba(255,255,255,0.04)' }} formatter={(v: any) => `${v}%`} />
-                  <Legend wrapperStyle={{ fontSize: 12, color: '#9099a6' }} />
-                  <Bar dataKey="Win" stackId="a" fill={WIN} stroke="#1b1e24" strokeWidth={2} barSize={18} isAnimationActive={false} />
-                  <Bar dataKey="Draw" stackId="a" fill={DRAW} stroke="#1b1e24" strokeWidth={2} isAnimationActive={false} />
-                  <Bar dataKey="Loss" stackId="a" fill={LOSS} stroke="#1b1e24" strokeWidth={2} isAnimationActive={false} />
+                  <Legend wrapperStyle={{ fontSize: 12, color: '#aaa69d' }} />
+                  <Bar dataKey="Win" stackId="a" fill={WIN} stroke="#262421" strokeWidth={2} barSize={18} isAnimationActive={false} />
+                  <Bar dataKey="Draw" stackId="a" fill={DRAW} stroke="#262421" strokeWidth={2} isAnimationActive={false} />
+                  <Bar dataKey="Loss" stackId="a" fill={LOSS} stroke="#262421" strokeWidth={2} isAnimationActive={false} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -345,7 +345,7 @@ function ExperimentDetail({ exp, onCancel, onDelete }: { exp: Experiment; onCanc
           <div className="panel-body chart-box">
             <ResponsiveContainer>
               <LineChart data={running_score} margin={{ left: 0, right: 20 }}>
-                <CartesianGrid vertical={false} stroke="#2a2f38" />
+                <CartesianGrid vertical={false} stroke="#3b3833" />
                 <XAxis dataKey="game" {...AXIS} />
                 <YAxis domain={[0, 100]} unit="%" {...AXIS} />
                 <ReferenceLine y={50} stroke="#6b7380" strokeDasharray="4 4" />

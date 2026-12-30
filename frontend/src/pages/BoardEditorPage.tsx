@@ -206,8 +206,8 @@ export default function BoardEditorPage() {
             <input type="text" value={spec.name} onChange={(e) => setSetup({ ...spec, name: e.target.value })} style={{ fontWeight: 600, minWidth: 260 }} />
             {spec.id && <span className="badge">saved as {spec.id}</span>}
             <div className="right row">
-              <button className="btn primary" disabled={!compiled} onClick={() => navigate('/play?new=1')}>▶ Play this setup</button>
-              <button className="btn" disabled={!compiled} onClick={() => navigate('/experiments?setup=1')}>Experiment…</button>
+              <button className="btn primary" disabled={!compiled} onClick={() => navigate('/lab/play?new=1')}>▶ Play this setup</button>
+              <button className="btn" disabled={!compiled} onClick={() => navigate('/lab/experiments?setup=1')}>Experiment…</button>
             </div>
           </div>
           <div style={{ maxWidth: `min(100%, calc((100vh - 220px) * ${spec.width / spec.height}))`, margin: '0 auto', width: '100%' }}>

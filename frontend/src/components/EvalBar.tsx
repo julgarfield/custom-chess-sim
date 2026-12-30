@@ -17,7 +17,7 @@ export function EvalBar({ score, orientation }: { score: Score | null | undefine
           ...(flipped ? { transform: 'rotate(180deg)' } : {}),
         }}
       >
-        {label.replace('+', '')}
+        {score?.cp != null ? Math.abs(score.cp / 100).toFixed(1) : label.replace(/[-+]/, '')}
       </div>
     </div>
   )

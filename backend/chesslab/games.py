@@ -13,6 +13,7 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Literal, Optional
 
+import chess
 from pydantic import BaseModel, Field
 
 from . import config, review, rules
@@ -58,6 +59,7 @@ class GameSession:
     review: bool = False  # move classification (brilliant ... blunder)
     version: int = 0
     error: Optional[str] = None
+    resigned: Optional[str] = None  # colour that resigned
     created: float = field(default_factory=time.time)
     last_eval: Optional[dict] = None
 
@@ -93,6 +95,10 @@ class GameSession:
 
     def refresh_status(self) -> None:
         self.status = rules.status(self.variant.key, self.start_fen, self.moves, self.variant.spec.rules.nMoveRule)
+        if self.resigned and not self.status.over:
+            white_won = self.resigned == "black"
+            self.status.over, self.status.reason = True, "resignation"
+            self.status.result, self.status.winner = ("1-0", "white") if white_won else ("0-1", "black")
 
     def review_pending(self) -> int:
         mv = self.moves
@@ -231,6 +237,7 @@ class GameManager:
         await self._cancel_tasks(g)
         if not g.records:
             return g
+        g.resigned = None
         g.redo_stack.append(g.records.pop())
         humans = [c for c in ("white", "black") if g.player(c).kind == "human"]
         # vs engine: step back to the human's turn
@@ -240,6 +247,17 @@ class GameManager:
             g.paused = True
         g.refresh_status()
         g.error = None
+        await self._after_change(g)
+        return g
+
+    async def resign(self, gid: str) -> GameSession:
+        g = self.get(gid)
+        if g.status.over:
+            return g
+        humans = [c for c in ("white", "black") if g.player(c).kind == "human"]
+        await self._cancel_tasks(g)
+        g.resigned = humans[0] if len(humans) == 1 else g.turn
+        g.refresh_status()
         await self._after_change(g)
         return g
 
@@ -265,6 +283,7 @@ class GameManager:
     async def restart(self, gid: str) -> GameSession:
         g = self.get(gid)
         await self._cancel_tasks(g)
+        g.resigned = None
         g.records.clear()
         g.redo_stack.clear()
         g.error = None
@@ -500,13 +519,17 @@ class GameManager:
                         g.variant.key, fen_before, rec.uci, rec.fen, values, W, H, rec.color))
                 except Exception:
                     pass
-            c = review.classify(rec.uci, rec.color, before, after, sacrifice)
+            prev = g.records[i - 1] if i else None
+            recapture = bool(prev and prev.captured and rec.captured and parse_uci(prev.uci)[1] == parse_uci(rec.uci)[1])
+            c = review.classify(rec.uci, rec.color, before, after, sacrifice, recapture)
             c["accuracy"] = round(review.move_accuracy(c["wpBefore"] * 100, c["wpAfter"] * 100), 1)
             if before.best:
                 try:
                     c["bestSan"] = rules.san(g.variant.key, fen_before, before.best)
                 except Exception:
                     c["bestSan"] = before.best
+            if g.variant.key == "chess":
+                c["coach"] = coach_comment(g, i, c, before, after)
             g.review_classes[k_after] = c
 
     # ------------------------------------------------------------------ push
@@ -521,9 +544,24 @@ class GameManager:
             q.put_nowait(msg)
 
 
+def coach_comment(g: GameSession, i: int, c: dict, before: review.PositionEval, after: review.PositionEval):
+    """Plain-language comment on move ``i`` (standard chess only)."""
+    from .coach.explain import explain
+
+    try:
+        board = chess.Board(g.start_fen)
+        for r in g.records[:i]:
+            board.push_uci(r.uci)
+        return explain(board, g.records[i].uci, c["label"], before.best, before.pv, after.pv, before.score, after.score,
+                       c["wpBefore"], c["wpAfter"], i)
+    except Exception:
+        log.exception("could not explain move %s", g.records[i].uci)
+        return None
+
+
 def pgn(g: GameSession) -> str:
     headers = {
-        "Event": "Custom Chess Sandbox game",
+        "Event": "Casual game",
         "Site": "local",
         "Date": time.strftime("%Y.%m.%d"),
         "White": "Engine" if g.white.kind == "engine" else "Human",

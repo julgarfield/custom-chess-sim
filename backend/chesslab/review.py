@@ -10,7 +10,8 @@ line in the position before the move and the position after it.
 | brilliant   | best (or ~best) move that gives up or offers ≥ 2 pawns of material (lost in |
 |             | the expected line, or left capturable), leaves the mover not worse, and     |
 |             | either forces mate or the mover would not have been winning without it      |
-| great       | best move, and the second-best move would lose ≥ 0.15 wp (only good move)   |
+| great       | best move, and the second-best move would lose ≥ 0.15 wp (only good move,   |
+|             | and not a plain recapture)                                                   |
 | best        | the engine's top move, or a move losing < 0.5% wp                            |
 | excellent   | loss ≤ 2%                                                                    |
 | good        | loss ≤ 5%                                                                    |
@@ -142,11 +143,13 @@ def _uci_squares(move: str) -> tuple[str, str, str]:
     return parse_uci(move)
 
 
-def classify(move: str, mover: str, before: PositionEval, after: PositionEval, sacrifice: float = 0.0) -> dict:
+def classify(move: str, mover: str, before: PositionEval, after: PositionEval, sacrifice: float = 0.0,
+             recapture: bool = False) -> dict:
     """Classify ``move`` played by ``mover`` from position ``before`` into position ``after``.
 
     ``sacrifice`` is the material (in pawns) the move gives up or offers; it enables brilliant
-    detection (see the module docstring for the rules).
+    detection (see the module docstring for the rules). ``recapture`` marks a move that takes back on
+    the square of the opponent's capture: finding it is routine, so it is never "great".
     """
     sign = 1 if mover == "white" else -1
 
@@ -173,7 +176,7 @@ def classify(move: str, mover: str, before: PositionEval, after: PositionEval, s
         if (sacrifice >= SACRIFICE_PAWNS and wp_after >= 0.45 and (is_best or loss < 0.02)
                 and ((mates and is_best) or not winning_anyway)):
             label = "brilliant"
-        elif is_best and before.second is not None:
+        elif is_best and before.second is not None and not recapture:
             gap = wp_before - mover_wp(wp_white(before.second))
             if gap >= GREAT_GAP and wp_before < 0.97:
                 label = "great"

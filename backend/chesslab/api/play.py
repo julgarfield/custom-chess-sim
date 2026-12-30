@@ -6,9 +6,11 @@ from typing import Literal, Optional
 
 from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.responses import PlainTextResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from .. import config, rules
+from ..coach.library import GameMove, Profile, SavedGame
+from ..coach.openings import detect
 from ..engine.uci import UciEngine
 from ..experiments.runner import ExperimentConfig, to_csv
 from ..games import PlayerConfig, pgn
@@ -97,11 +99,45 @@ async def move(gid: str, body: MoveIn):
     return await _guard(state().games.move(gid, body.uci))
 
 
+class SaveIn(BaseModel):
+    opponent: str = Field(default="Computer", max_length=60)
+
+
+@router.post("/games/{gid}/save")
+async def save_to_library(gid: str, body: SaveIn):
+    """Copy a standard-chess game into the review library and analyse it. Saving again updates it."""
+    g = _game(gid)
+    st = state()
+    if g.variant.key != "chess":
+        raise HTTPException(400, "only standard chess games can be reviewed")
+    if not g.records:
+        raise HTTPException(400, "play at least one move first")
+    me = (st.profiles.get("profile") or Profile()).name or "You"
+    names = {c: me if g.player(c).kind == "human" else body.opponent for c in ("white", "black")}
+    humans = [c for c in names if g.player(c).kind == "human"]
+    uci = [r.uci for r in g.records]
+    old = st.library.get(f"p{g.id}")
+    if old and [m.uci for m in old.moves] == uci and old.result == g.status.result:
+        return {"id": old.id}
+    if old:
+        st.analysis.drop(old.id)
+        st.trainer.remove_game(old.id)
+    elos = {c: g.player(c).engine.elo if g.player(c).kind == "engine" else None for c in names}
+    saved = SavedGame(id=f"p{g.id}", source="play", white=names["white"], black=names["black"],
+                      whiteElo=elos["white"], blackElo=elos["black"], result=g.status.result, reason=g.status.reason,
+                      playedAt=g.created, userColor=humans[0] if len(humans) == 1 else None, startFen=g.start_fen,
+                      moves=[GameMove(uci=r.uci, san=r.san, fen=r.fen) for r in g.records],
+                      opening=detect(g.start_fen, uci))
+    st.library.save(saved)
+    st.analysis.enqueue(saved, first=True)
+    return {"id": saved.id}
+
+
 @router.post("/games/{gid}/{action}")
-async def action(gid: str, action: Literal["undo", "redo", "restart", "stop", "force"]):
+async def action(gid: str, action: Literal["undo", "redo", "restart", "stop", "force", "resign"]):
     gm = state().games
     fn = {"undo": gm.undo, "redo": gm.redo, "restart": gm.restart, "stop": gm.stop_engine,
-          "force": gm.force_engine_move}[action]
+          "force": gm.force_engine_move, "resign": gm.resign}[action]
     return await _guard(fn(gid))
 
 

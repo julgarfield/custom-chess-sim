@@ -1,7 +1,7 @@
 [project]
 name = "chesslab"
 version = "0.1.0"
-description = "Custom Chess Sandbox backend: rules (pyffish), Fairy-Stockfish engine integration, custom pieces and experiments"
+description = "Tempo backend: game review, coaching and training, plus the Variant Lab for custom pieces and experiments"
 requires-python = ">=3.11,<3.14"
 license = { text = "GPL-3.0-or-later" }
 dependencies = [
@@ -9,6 +9,8 @@ dependencies = [
     "uvicorn[standard]>=0.30",
     "pydantic>=2.7",
     "pyffish>=0.0.91",
+    "chess>=1.11",
+    "httpx>=0.27",
 ]
 
 [dependency-groups]

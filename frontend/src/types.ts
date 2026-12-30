@@ -107,14 +107,27 @@ export interface EvalInfo {
   source: 'player' | 'analysis'
 }
 
+export type MoveLabel = 'brilliant' | 'great' | 'book' | 'best' | 'excellent' | 'good' | 'inaccuracy' | 'miss' | 'mistake' | 'blunder' | 'forced'
+
+export interface CoachNote {
+  san: string
+  text: string
+  better: string
+  themes: string[]
+  phase: string
+  bestLine: string[]
+  replyLine: string[]
+}
+
 export interface MoveClassification {
-  label: 'brilliant' | 'great' | 'best' | 'excellent' | 'good' | 'inaccuracy' | 'mistake' | 'blunder' | 'forced'
+  label: MoveLabel
   loss: number
   best: string | null
   bestSan?: string
   wpBefore: number
   wpAfter: number
   accuracy?: number
+  coach?: CoachNote | null
 }
 
 export interface MoveRecord {
@@ -263,3 +276,99 @@ export interface Experiment {
   progress: { done: number; total: number }
   entries: ExperimentEntry[]
 }
+
+// ------------------------------------------------------------------ coach side
+export type AnalysisState = 'none' | 'queued' | 'running' | 'done' | 'error'
+export type Outcome = 'win' | 'draw' | 'loss' | null
+export interface Opening { eco: string; name: string; ply: number }
+export interface Progress { done: number; total: number; ahead: number }
+
+export interface GameSummary {
+  id: string
+  source: 'play' | 'pgn' | 'chesscom' | 'lichess'
+  url: string | null
+  white: string
+  black: string
+  whiteElo: number | null
+  blackElo: number | null
+  result: string
+  reason: string
+  playedAt: number
+  timeControl: string
+  userColor: Color | null
+  startFen: string
+  opening: Opening | null
+  analysisState: AnalysisState
+  analysisError: string | null
+  outcome: Outcome
+  progress: Progress | null
+  plies: number
+  fen: string
+  accuracy: { white: number | null; black: number | null } | null
+}
+
+export interface ReviewedMove extends MoveClassification { coach: CoachNote; pv: string[] }
+
+export interface FullGame extends Omit<GameSummary, 'plies' | 'fen' | 'accuracy'> {
+  moves: { uci: string; san: string; fen: string; clock: number | null }[]
+  analysis: {
+    scores: Score[]
+    wins: number[]
+    moves: ReviewedMove[]
+    accuracy: { white: number | null; black: number | null }
+    phases: Record<Color, Record<string, number>>
+    counts: Record<Color, Record<MoveLabel, number>>
+  } | null
+  trainingPlies: number[]
+}
+
+export interface Position { fen: string; legal: string[]; check: boolean; over: boolean; checkmate: boolean; turn: Color; san?: string; uci?: string }
+export interface Evaluation { fen: string; score: Score; best: string | null; line: string[]; pv: string[] }
+export interface Judgement extends MoveClassification { coach: CoachNote; correct: boolean; score: Score }
+
+export interface GuidedStep { fen: string; uci: string; san: string; note: string; fenAfter: string; legal: string[]; check: boolean; alsoOk?: string[] }
+
+export interface MistakeItem {
+  id: string; gameId: string; gameTitle: string; ply: number; fen: string; lastMove: string | null
+  played: string; playedSan: string; label: MoveLabel; best: string; bestSan: string; bestLine: string[]
+  explanation: string; better: string; themes: string[]; phase: string; box: number; dueAt: number
+  legal: string[]; check: boolean
+}
+
+export interface Tactic {
+  id: string; rating: number; theme: string; themes: string[]; side: Color; lastMove: string; steps: GuidedStep[]; finalFen: string; url: string
+}
+
+export interface OpeningLesson {
+  id: string; name: string; side: Color; level: string; summary: string; ideas: string[]; length: number; moves: string
+  steps?: GuidedStep[]; finalFen?: string
+}
+
+export interface Drill { id: string; name: string; level: string; side: Color; goal: 'win' | 'draw'; fen: string; summary: string; tips: string[] }
+
+export interface TrainingStats {
+  today: number; streak: number; due: number; total: number; mastered: number; solved: number; attempted: number
+  week: { day: string; count: number }[]
+}
+
+export interface TrainingHome {
+  stats: TrainingStats
+  dailyGoal: number
+  mistakeThemes: { id: string; name: string; count: number }[]
+  tacticThemes: { id: string; name: string }[]
+  openings: OpeningLesson[]
+  endgames: Drill[]
+}
+
+export interface Insights {
+  games: number; analysed: number; moves: number; unassigned: number
+  accuracy: number | null; recentAccuracy: number | null
+  trend: { id: string; at: number; accuracy: number; outcome: Outcome; opponent: string }[]
+  phases: Record<string, number>
+  labels: Partial<Record<MoveLabel, number>>
+  results: Record<Color, { win: number; draw: number; loss: number }>
+  openings: { name: string; color: Color; games: number; win: number; draw: number; loss: number; accuracy: number | null }[]
+  themes: { id: string; name: string; count: number; share: number; advice: string; practice: string | null; examples: { gameId: string; ply: number; san: string }[] }[]
+}
+
+export interface Profile { id: string; name: string; chesscom: string; lichess: string; dailyGoal: number }

@@ -1,6 +1,7 @@
 import type {
-  BetzaAnalysis, CompiledVariant, Experiment, GameState, MoveComponent, PieceDef, PlayerConfig,
-  SavedPosition, VariantSpec,
+  BetzaAnalysis, Color, CompiledVariant, Evaluation, Experiment, FullGame, GameState, GameSummary, Insights, Judgement,
+  MistakeItem, MoveComponent, OpeningLesson, PieceDef, PlayerConfig, Position, Profile, SavedPosition, Tactic,
+  TrainingHome, TrainingStats, VariantSpec,
 } from './types'
 
 export class ApiError extends Error {
@@ -67,10 +68,35 @@ export const api = {
     request<GameState>('POST', '/games', body),
   game: (id: string) => request<GameState>('GET', `/games/${id}`),
   move: (id: string, uci: string) => request<GameState>('POST', `/games/${id}/move`, { uci }),
-  gameAction: (id: string, action: 'undo' | 'redo' | 'restart' | 'stop' | 'force') => request<GameState>('POST', `/games/${id}/${action}`),
+  gameAction: (id: string, action: 'undo' | 'redo' | 'restart' | 'stop' | 'force' | 'resign') => request<GameState>('POST', `/games/${id}/${action}`),
   patchGame: (id: string, body: Partial<{ white: PlayerConfig; black: PlayerConfig; paused: boolean; analysis: boolean; review: boolean }>) =>
     request<GameState>('PATCH', `/games/${id}`, body),
   pgn: (id: string) => request<string>('GET', `/games/${id}/pgn`),
+
+  // ---- coach
+  profile: () => request<Profile>('GET', '/profile'),
+  saveProfile: (p: Profile) => request<Profile>('PUT', '/profile', p),
+  library: () => request<GameSummary[]>('GET', '/library'),
+  libraryGame: (id: string) => request<FullGame>('GET', `/library/${id}`),
+  libraryPgn: (id: string) => request<string>('GET', `/library/${id}/pgn`),
+  importGames: (body: { source: 'pgn' | 'chesscom' | 'lichess'; pgn?: string; username?: string; count?: number; color?: Color | null }) =>
+    request<{ added: string[]; duplicates: number; skipped: string[]; first: string }>('POST', '/library/import', body),
+  saveLiveGame: (id: string, opponent: string) => request<{ id: string }>('POST', `/games/${id}/save`, { opponent }),
+  analyseGame: (id: string) => request('POST', `/library/${id}/analyse`),
+  setSide: (id: string, userColor: Color | null) => request<FullGame>('PATCH', `/library/${id}`, { userColor }),
+  deleteGame: (id: string) => request('DELETE', `/library/${id}`),
+  position: (fen: string, move?: string) => request<Position>('POST', '/position', { fen, move }),
+  evaluate: (fen: string) => request<Evaluation>('POST', '/position/evaluate', { fen }),
+  judge: (fen: string, move: string) => request<Judgement>('POST', '/position/judge', { fen, move }),
+  training: () => request<TrainingHome>('GET', '/training'),
+  mistakes: (q: { theme?: string | null; game?: string | null }) =>
+    request<MistakeItem[]>('GET', `/training/mistakes?${new URLSearchParams(Object.entries(q).filter(([, v]) => v) as [string, string][])}`),
+  mistakeResult: (id: string, success: boolean) => request<MistakeItem>('POST', `/training/mistakes/${id}/result`, { success }),
+  tactic: (theme: string, difficulty: string) => request<Tactic>('GET', `/training/tactic?theme=${theme}&difficulty=${difficulty}`),
+  openingLesson: (id: string) => request<OpeningLesson>('GET', `/training/openings/${id}`),
+  logTraining: (kind: 'tactic' | 'opening' | 'endgame', theme: string, success: boolean) =>
+    request<TrainingStats>('POST', '/training/log', { kind, theme, success }),
+  insights: () => request<Insights>('GET', '/insights'),
 
   experiments: () => request<Experiment[]>('GET', '/experiments'),
   experiment: (id: string, games = false) => request<Experiment>('GET', `/experiments/${id}?games=${games ? 1 : 0}`),

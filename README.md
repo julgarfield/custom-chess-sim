@@ -1,18 +1,21 @@
-# Chess Sandbox
+# Tempo
 
-A local chess experimentation platform. Play against a strong engine, invent new pieces with a
-graphical movement editor, build custom starting armies and variants, and measure how strong your
-inventions really are with automated engine-vs-engine experiments.
-
-Built on [Fairy-Stockfish](https://github.com/fairy-stockfish/Fairy-Stockfish) (search and evaluation)
-and its Python bindings, [pyffish](https://pypi.org/project/pyffish/) (rules and move generation).
+A local chess site for getting better. It reviews your games move by move, explains what went wrong
+in plain language, and turns your own mistakes into puzzles that come back until you stop making them.
+It runs on your machine with a strong engine; there are no accounts.
 
 | Section | What it does |
 |---|---|
-| **Play** | Human vs engine (either colour), human vs human, engine vs engine. Drag-and-drop or click-to-move, legal-move hints, eval bar with best-move arrow, optional move classification (brilliant … blunder), move list with history browsing, undo/redo, restart, flip, adjustable strength and think time, FEN import/export, PGN copy. |
-| **Piece Lab** | Create pieces from movement *components* (leap / slide / lame leap / cannon hop / grasshopper, per-direction toggles, range limits, move-only / capture-only), or type Betza notation directly. A live preview board shows moves and captures with blockers. Each piece is verified against the engine's real move generator before it can be saved. Custom visuals (chess glyph + badge, letter disc, or uploaded SVG/PNG) and optional manual material values. |
-| **Board Editor** | Any board from 4×4 to 12×10. Drag pieces from the library, give White and Black different armies, replace piece types (for example "White's knights → Camel"), mirror armies, choose side to move, castling rights, promotion pieces and rank, the n-move rule, repetition count, stalemate outcome and mandatory captures. Live validation shows the generated engine configuration. Save and load positions and complete variants. |
-| **Experiments** | Automated engine-vs-engine matches with colour swapping, random openings, parallel workers and adjudication. Reports win/draw/loss, score, Elo difference with a 95% CI, LOS, results by colour and average game length. Charts, a per-game table, and CSV export. *Piece comparison* replaces one of White's piece types with each candidate and ranks them against a baseline. |
+| **Home** | Today's training goal and streak, the weakness most worth working on, your recent games. |
+| **Play** | Games against bots from about 600 to full strength. An optional coach comments on each of your moves, gives hints in two steps (the piece, then the move) and lets you take moves back. Finished games are saved and reviewed. |
+| **Review** | Import games from chess.com or Lichess by username, or paste PGN. Each review has accuracy, move labels, an evaluation graph, an explanation of each move, and the better line to step through. You can retry a mistake or play your own moves from any position. There is also a free analysis board. |
+| **Train** | Your own mistakes on a spaced-repetition schedule, tactics by theme, ten opening lessons with the reason for each move, and ten essential endgames played out against the engine. |
+| **Insights** | Which kinds of mistake repeat, accuracy over time and by phase, and results by opening. |
+| **Variant Lab** | The custom-piece sandbox this project began as, kept separate from your training. See [below](#variant-lab). |
+
+Built on [Fairy-Stockfish](https://github.com/fairy-stockfish/Fairy-Stockfish) (search and evaluation),
+[pyffish](https://pypi.org/project/pyffish/) (rules for every variant) and
+[python-chess](https://python-chess.readthedocs.io/) (PGN and standard-chess analysis).
 
 ## Quick start
 
@@ -62,11 +65,20 @@ backend/chesslab/
   games.py            server-side game sessions: the single source of truth for every game
   engine/uci.py       async UCI client: cancellable searches, live info, crash recovery
   experiments/        match primitive, statistics, background experiment jobs, CSV
+  coach/              the teaching side (standard chess only):
+    analysis.py         review queue and game reports, coaching for single moves
+    explain.py          turns engine lines and board geometry into words and mistake themes
+    openings.py         named positions and the annotated opening lessons
+    library.py          saved games, PGN, chess.com and Lichess import
+    training.py         spaced repetition, tactics, endgame drills, streaks
+    insights.py         patterns across all reviewed games
   api/                FastAPI REST + WebSocket routes
   seed/               example pieces and variants installed on first run
 frontend/src/
   components/Board    generic N×M board (drag & drop, click-to-move, hints, arrows, editor mode)
-  pages/              Play, Piece Lab, Board Editor, Experiments
+  components/Coach    the explanation card used in play, review and training
+  lib/                hooks for live games, exploring lines and guided lines
+  pages/              one file per page; the Lab pages are LabPlay, PieceLab, BoardEditor, Experiments
 ```
 
 **One source of truth for rules.** The browser never decides legality. Every position the UI shows
@@ -89,7 +101,32 @@ so the UI never freezes. They can be stopped (`stop`, or "Move now"), and a canc
 `bestmove` is drained before the next command. If the process dies, it is restarted on next use and the
 game pauses with a message.
 
-## Custom pieces: what is supported, and why validation is strict
+## Coaching: how it works and its limits
+
+Imported and finished games go into a queue and are analysed in the background, several positions at a
+time (MultiPV 2, 250k nodes per position; roughly 15 seconds for a typical game). Each move then gets a
+label, an explanation and a theme such as "leaving pieces undefended" or "forks".
+
+* **Explanations are derived, not generated.** Every sentence comes from the engine's lines and the
+  pieces on the board: what a move leaves hanging, what the reply wins, what the better move attacks. No
+  language model is involved. When there is no concrete reason to give, the text stays general.
+* **Your mistakes become training positions.** Solving one brings it back after 1, 3, 7, 21 and then 60
+  days; missing it starts the schedule again. Any move about as good as the best one is accepted.
+* **Bot ratings are rough.** They map to the engine's strength limiter, not to a rating pool.
+* **What needs the internet.** Importing by username uses the public chess.com and Lichess APIs, and
+  tactics come from the Lichess puzzle API. Only the username or puzzle theme is sent. Everything else
+  works offline.
+
+## Variant Lab
+
+| Page | What it does |
+|---|---|
+| **Play** | Any variant: human vs engine, human vs human, engine vs engine. Eval bar, move classification, undo/redo, FEN import/export, adjustable strength and time. |
+| **Pieces** | Create pieces from movement *components* (leap / slide / lame leap / cannon hop / grasshopper, per-direction toggles, range limits, move-only / capture-only), or type Betza notation. Each piece is verified against the engine's real move generator before it can be saved. |
+| **Board editor** | Any board from 4×4 to 12×10, different armies for each side, castling, promotion, repetition, stalemate and capture rules, with live validation. |
+| **Experiments** | Automated engine-vs-engine matches that measure how strong a piece or army is, with Elo difference, 95% CI, charts and CSV export. |
+
+### Custom pieces: what is supported, and why validation is strict
 
 Fairy-Stockfish supports a subset of Betza notation. Its parser **silently ignores** anything outside
 that subset: `CC` becomes a plain camel and `xyz` becomes a piece with no moves. This project therefore:
@@ -123,7 +160,7 @@ Examples from the project brief:
 | Jumps three in one direction and one in another | `C` (*Camel*) |
 | Moves forward but never backward | `fRfBsW` (*Lancer*) |
 
-### How the engine evaluates custom pieces
+#### How the engine evaluates custom pieces
 
 Fairy-Stockfish's NNUE networks are trained for specific variants. An NNUE net is only used when the
 `EvalFile` name matches the variant name, so it **never applies to custom variants**. They use the
@@ -139,7 +176,7 @@ human. For maximum standard-chess strength, download a Fairy-Stockfish chess NNU
 
 ## Move classification
 
-Tick **Move classification** on the Play page to label each move like chess.com does. Labels appear
+Reviews label each move like chess.com does; in the Variant Lab, tick **Move classification**. Labels appear
 next to the move in the move list, on the board on the moved piece's square, and in a per-side
 summary. A separate engine process analyses every position once (MultiPV 2, 250k nodes) in the
 background. Results are cached per move sequence, so undo/redo and new moves never redo earlier work.
@@ -151,9 +188,11 @@ position after it.
 
 | Label | Rule |
 |---|---|
+| Book 📖 | a known opening position (reviews of standard chess only) |
+| Miss ✕ | the opponent had just gone wrong and this move let them off (reviews of standard chess only) |
 | Forced □ | the only legal move |
 | Brilliant !! | best (or nearly best) move that gives up ≥ 2 pawns of material, either lost in the expected line or left capturable (offering a piece the opponent shouldn't take counts too). It must leave the mover not worse, and either force mate or be needed: you wouldn't have been winning anyway with the second-best move |
-| Great ! | the engine's best move when the second-best move would lose ≥ 15% winning chance |
+| Great ! | the engine's best move when the second-best move would lose ≥ 15% winning chance, unless it is a plain recapture |
 | Best ★ | the engine's top move, or a loss < 0.5% |
 | Excellent / Good | loss ≤ 2% / ≤ 5% |
 | Inaccuracy ?! / Mistake ? / Blunder ?? | loss ≤ 10% / ≤ 20% / > 20% |
@@ -202,10 +241,11 @@ scores them with `play_match`. Persistence, progress, cancellation and CSV expor
 
 ## Data and API
 
-User data lives in `data/` as one JSON file per piece, variant, position and experiment, so it is easy
+User data lives in `data/` as one JSON file per game, piece, variant, position and experiment, so it is easy
 to back up or version. The REST API is documented at http://localhost:8000/docs (OpenAPI). Key routes:
 `/api/pieces`, `/api/betza/analyze`, `/api/betza/compose`, `/api/variants/compile`, `/api/games`
-(+ `/ws` for live updates), `/api/experiments` (+ `/csv`).
+(+ `/ws` for live updates), `/api/experiments` (+ `/csv`); for coaching, `/api/library`, `/api/position`, `/api/training` and
+`/api/insights`.
 
 ## Testing
 
@@ -216,12 +256,13 @@ to back up or version. The REST API is documented at http://localhost:8000/docs 
 * promotion to custom pieces, stalemate, repetition, castling and en passant;
 * royal custom pieces, large boards and invalid configurations;
 * the UCI client (legal moves in custom variants, custom-material awareness, cancellation, crash recovery);
+* PGN import, game review, explanations, opening lessons, spaced repetition and endgame drills;
 * a small colour-swapped match, the statistics, and the HTTP API.
 
-`frontend/src/lib/*.test.ts` covers FEN and move helpers.
+`frontend/src/lib/*.test.ts` covers FEN, move and formatting helpers.
 
 ## Licence
 
-GPL-3.0-or-later (see `LICENSE`). Fairy-Stockfish and pyffish are GPL-3.0. The engine is built from its
+GPL-3.0-or-later (see `LICENSE`). Fairy-Stockfish, pyffish and python-chess are GPL-3.0. The engine is built from its
 official source by `scripts/setup_engine.sh` and is not redistributed by this repository. Piece images
 are Colin M.L. Burnett's *cburnett* set (GPLv2+, via the lichess project); see `NOTICE.md`.

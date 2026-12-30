@@ -6,10 +6,13 @@ from typing import Optional
 
 from fastapi import HTTPException
 
+from ..coach.analysis import AnalysisService
+from ..coach.library import GameLibrary
+from ..coach.training import Trainer
 from ..experiments.runner import ExperimentManager
 from ..games import GameManager
 from ..models import VariantSpec
-from ..storage import Stores
+from ..storage import JsonRepo, Stores
 from ..variants import CompiledVariant, VariantError, compile_variant
 
 
@@ -18,6 +21,10 @@ class AppState:
     stores: Stores
     games: GameManager
     experiments: ExperimentManager
+    library: GameLibrary
+    trainer: Trainer
+    analysis: AnalysisService
+    profiles: JsonRepo
 
 
 _state: Optional[AppState] = None

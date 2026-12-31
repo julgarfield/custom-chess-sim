@@ -82,6 +82,7 @@ export const api = {
   libraryPgn: (id: string) => request<string>('GET', `/library/${id}/pgn`),
   importGames: (body: { source: 'pgn' | 'chesscom' | 'lichess'; pgn?: string; username?: string; count?: number; color?: Color | null }) =>
     request<{ added: string[]; duplicates: number; skipped: string[]; first: string }>('POST', '/library/import', body),
+  importNewGames: () => request<{ added: string[]; skipped: string[]; errors: string[]; more: boolean }>('POST', '/library/import/new'),
   saveLiveGame: (id: string, opponent: string) => request<{ id: string }>('POST', `/games/${id}/save`, { opponent }),
   analyseGame: (id: string) => request('POST', `/library/${id}/analyse`),
   setSide: (id: string, userColor: Color | null) => request<FullGame>('PATCH', `/library/${id}`, { userColor }),

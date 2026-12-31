@@ -250,6 +250,7 @@ p { margin: 0; }
 .page.narrow { max-width: 1040px; padding: 40px 32px 64px; display: flex; flex-direction: column; gap: 28px; }
 .page-title { margin: 0; }
 .hero { font-size: 34px; font-weight: 750; letter-spacing: -.025em; }
+.hero-row { flex-wrap: wrap; }
 .lead { font-size: 17px; color: var(--muted); max-width: 62ch; margin-top: -14px; }
 .page-title + .lead, .page-title + .muted { margin-top: -18px; }
 .spread { display: flex; align-items: center; justify-content: space-between; gap: 12px; }

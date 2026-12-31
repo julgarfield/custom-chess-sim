@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api'
 import { GameRow } from '../components/GameRow'
 import { ImportForm } from '../components/ImportForm'
+import { ImportNew } from '../components/ImportNew'
 import { plural } from '../lib/format'
 import { useLibrary } from '../lib/useLibrary'
 import { useApp } from '../store'
@@ -20,7 +21,8 @@ export default function HomePage() {
     api.training().then(setTraining).catch(toastError)
     api.insights().then(setInsights).catch(toastError)
   }, [reviewed, toastError])
-  useEffect(() => { api.profile().then(setProfile).catch(toastError) }, [toastError])
+  const loadProfile = useCallback(() => api.profile().then(setProfile).catch(toastError), [toastError])
+  useEffect(() => { void loadProfile() }, [loadProfile])
 
   if (!games || !training) return <div className="page narrow" />
   const s = training.stats
@@ -53,7 +55,8 @@ export default function HomePage() {
   const goalPct = Math.min(100, (s.today / training.dailyGoal) * 100)
   return (
     <div className="page narrow">
-      <h1 className="hero">{profile?.name ? `Hi ${profile.name}.` : 'Welcome back.'}</h1>
+      <ImportNew title={profile?.name ? `Hi ${profile.name}.` : 'Welcome back.'} profile={profile}
+        onDone={async () => { await Promise.all([reload(), loadProfile()]) }} />
       <section className="today">
         <div className="today-goal">
           <div className="spread"><b>Today's training</b><span className="muted">{s.today} of {training.dailyGoal}</span></div>

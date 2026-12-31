@@ -70,6 +70,45 @@ class ImportIn(BaseModel):
     analyse: bool = True
 
 
+def _add(games: list[library.SavedGame], analyse: bool = True) -> list[library.SavedGame]:
+    """Save the games that aren't in the library yet, and review them."""
+    st = state()
+    added = [g for g in games if not st.library.get(g.id)]
+    for g in added:
+        st.library.save(g)
+        if analyse:
+            st.analysis.enqueue(g)
+    return added
+
+
+@router.post("/library/import/new")
+async def import_new_games():
+    """Everything played since the newest imported game, from each site the user has a username for."""
+    st = state()
+    profile = st.profiles.get("profile") or library.Profile()
+    sites = [(s, getattr(profile, s).strip()) for s in ("chesscom", "lichess")]
+    sites = [(s, user) for s, user in sites if user]
+    if not sites:
+        raise HTTPException(400, "add your chess.com or Lichess username first")
+    added, skipped, errors, more = [], [], [], False
+    for site, user in sites:
+        mine = [g.playedAt for g in st.library.all() if g.source == site and user.lower() in (g.white.lower(), g.black.lower())]
+        try:
+            # the first time there is nothing to continue from, so start with the last few games
+            text = await (library.fetch_online(site, user, library.MAX_IMPORT, max(mine)) if mine
+                          else library.fetch_online(site, user, 10))
+        except library.ImportFailed as e:
+            errors.append(str(e))
+            continue
+        games, bad = await asyncio.to_thread(library.parse_pgn, text, site, profile.names())
+        added += _add(games)
+        skipped += bad
+        more = more or len(games) + len(bad) >= library.MAX_IMPORT
+    if errors and len(errors) == len(sites):
+        raise HTTPException(400, " ".join(errors))
+    return {"added": [g.id for g in added], "skipped": skipped, "errors": errors, "more": more}
+
+
 @router.post("/library/import")
 async def import_games(body: ImportIn):
     st = state()
@@ -90,11 +129,7 @@ async def import_games(body: ImportIn):
                                              body.color if body.source == "pgn" else None)
     if not games:
         raise HTTPException(400, skipped[0] if skipped else "no games found")
-    added = [g for g in games if not st.library.get(g.id)]
-    for g in added:
-        st.library.save(g)
-        if body.analyse:
-            st.analysis.enqueue(g)
+    added = _add(games, body.analyse)
     return {"added": [g.id for g in added], "duplicates": len(games) - len(added), "skipped": skipped,
             "first": games[0].id}
 

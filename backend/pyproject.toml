@@ -1,6 +1,6 @@
 [project]
 name = "chesslab"
-version = "0.3.1"
+version = "0.3.2"
 description = "Tempo backend: game review, coaching and training, plus the Variant Lab for custom pieces and experiments"
 requires-python = ">=3.11,<3.14"
 license = { text = "GPL-3.0-or-later" }

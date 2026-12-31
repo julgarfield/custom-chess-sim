@@ -220,8 +220,11 @@ class ImportFailed(ValueError):
 _USER_RE = re.compile(r"^[A-Za-z0-9_-]{2,30}$")
 
 
-async def fetch_online(site: str, username: str, count: int) -> str:
-    """The user's most recent games as PGN, from the sites' public (no login) APIs."""
+async def fetch_online(site: str, username: str, count: int, since: Optional[float] = None) -> str:
+    """The user's most recent games as PGN, from the sites' public (no login) APIs.
+
+    With ``since`` (a time), only games from then on, oldest first: if there are more than ``count``,
+    the next call with a later ``since`` continues where this one stopped."""
     if not _USER_RE.match(username):
         raise ImportFailed("that doesn't look like a valid username")
     count = max(1, min(MAX_IMPORT, count))
@@ -229,16 +232,29 @@ async def fetch_online(site: str, username: str, count: int) -> str:
     try:
         async with httpx.AsyncClient(headers={"User-Agent": USER_AGENT}, timeout=30, follow_redirects=True) as c:
             if site == "lichess":
+                newer = {} if since is None else {"since": int(since * 1000), "sort": "dateAsc"}
                 r = await c.get(f"https://lichess.org/api/games/user/{username}",
                                 params={"max": count, "clocks": "true",
-                                        "perfType": "ultraBullet,bullet,blitz,rapid,classical,correspondence"},
+                                        "perfType": "ultraBullet,bullet,blitz,rapid,classical,correspondence", **newer},
                                 headers={"Accept": "application/x-chess-pgn"})
                 _check(r, site_name, username)
                 return r.text
             r = await c.get(f"https://api.chess.com/pub/player/{username.lower()}/games/archives")
             _check(r, site_name, username)
+            archives = r.json().get("archives", [])
+            if since is not None:
+                first = time.strftime("%Y/%m", time.gmtime(since))
+                recent: list[dict] = []
+                for url in archives:  # one per month, ending in /YYYY/MM
+                    if url.startswith("https://api.chess.com/") and url[-7:] >= first:
+                        m = await c.get(url)
+                        _check(m, site_name, username)
+                        recent += [g for g in m.json().get("games", []) if g.get("rules") == "chess" and g.get("pgn")
+                                   and g.get("end_time", 0) >= since]
+                recent.sort(key=lambda g: g.get("end_time", 0))
+                return "\n\n".join(g["pgn"] for g in recent[:count])
             pgns: list[str] = []
-            for url in reversed(r.json().get("archives", [])[-12:]):
+            for url in reversed(archives[-12:]):
                 if not url.startswith("https://api.chess.com/"):
                     continue
                 m = await c.get(url)

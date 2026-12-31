@@ -197,3 +197,67 @@ def test_position_endpoint_rejects_illegal_input(client):
     assert client.post("/api/position", json={"fen": chess.STARTING_FEN, "move": "e2e5"}).status_code == 400
     ok = client.post("/api/position", json={"fen": chess.STARTING_FEN, "move": "e2e4"}).json()
     assert ok["san"] == "e4" and ok["turn"] == "black" and len(ok["legal"]) == 20
+
+
+def _online(n: int, start: int = 1_790_000_000) -> dict:
+    """A chess.com game as its API gives it. Game ``n`` is played n hours after ``start``."""
+    at = start + n * 3600
+    stamp = time.gmtime(at)
+    pgn = (f'[White "Newbie_{n}"]\n[Black "ImportMe"]\n[Result "1-0"]\n[Link "https://www.chess.com/game/live/{10**9 + n}"]\n'
+           f'[UTCDate "{time.strftime("%Y.%m.%d", stamp)}"]\n[UTCTime "{time.strftime("%H:%M:%S", stamp)}"]\n\n1. e4 e5 1-0\n')
+    return {"rules": "chess", "pgn": pgn, "end_time": at + 600, "month": time.strftime("%Y/%m", stamp)}
+
+
+def test_import_new_continues_from_the_newest_game(client, monkeypatch):
+    import httpx
+
+    site: list[dict] = [_online(n) for n in range(12)]
+    down = False
+
+    def answer(req: httpx.Request) -> httpx.Response:
+        base = "https://api.chess.com/pub/player/importme/games/"
+        if down:
+            return httpx.Response(503)
+        if req.url.path.endswith("/archives"):
+            return httpx.Response(200, json={"archives": [base + m for m in sorted({g["month"] for g in site})]})
+        return httpx.Response(200, json={"games": [g for g in site if str(req.url).endswith(g["month"])]})
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(library.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(answer), **kw))
+    before = client.get("/api/profile").json()
+    new = lambda: client.post("/api/library/import/new")  # noqa: E731
+    added: list[str] = []
+    try:
+        client.put("/api/profile", json={**before, "chesscom": "", "lichess": ""})
+        assert new().status_code == 400  # no username yet
+        client.put("/api/profile", json={**before, "chesscom": "ImportMe", "lichess": ""})
+
+        first = new().json()  # nothing to continue from: the last ten
+        added += first["added"]
+        assert len(first["added"]) == 10 and not first["more"]
+        assert new().json()["added"] == []
+
+        # an older game the user deleted stays deleted; new ones arrive, across a month boundary too
+        oldest = min(added, key=lambda i: client.get(f"/api/library/{i}").json()["playedAt"])
+        client.delete(f"/api/library/{oldest}")
+        added.remove(oldest)
+        site += [_online(12), _online(24 * 40)]
+        r = new().json()
+        added += r["added"]
+        assert len(r["added"]) == 2 and client.get(f"/api/library/{r['added'][0]}").json()["userColor"] == "black"
+
+        # more than one import can hold: the oldest come first, so clicking again leaves no gap
+        site += [_online(24 * 40 + n) for n in range(1, 121)]
+        r = new().json()
+        added += r["added"]
+        assert r["more"]
+        r2 = new().json()
+        added += r2["added"]
+        assert len(r["added"]) + len(r2["added"]) == 120 and not r2["more"]
+
+        down = True
+        assert new().status_code == 400
+    finally:
+        for i in added:
+            client.delete(f"/api/library/{i}")
+        client.put("/api/profile", json=before)

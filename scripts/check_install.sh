@@ -13,7 +13,27 @@ SITE="$TMP/site/latest/download"
 mkdir -p "$SITE"
 cp "$ROOT/release/tempo-$PLATFORM.tar.gz" "$ROOT/scripts/install.sh" "$ROOT/scripts/install.ps1" "$SITE/"
 (cd "$SITE" && sha *.tar.gz >SHA256SUMS)
-"$PY" -m http.server 8455 --bind 127.0.0.1 -d "$(native "$TMP/site")" >"$TMP/server.log" 2>&1 &
+# A download server that freezes halfway through the next archive whenever a file called "freeze" is put beside it
+cat >"$TMP/server.py" <<'PYTHON'
+import os, sys, time
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+os.chdir(sys.argv[1])
+
+class Handler(SimpleHTTPRequestHandler):
+    def copyfile(self, source, out):
+        if self.path.endswith(".tar.gz") and os.path.exists("freeze"):
+            os.remove("freeze")
+            out.write(source.read(1_000_000))
+            out.flush()
+            time.sleep(600)
+        else:
+            super().copyfile(source, out)
+
+server = ThreadingHTTPServer(("127.0.0.1", 8455), Handler)
+server.daemon_threads = True
+server.serve_forever()
+PYTHON
+"$PY" "$(native "$TMP/server.py")" "$(native "$TMP/site")" >"$TMP/server.log" 2>&1 &
 SERVER=$!
 trap 'kill $SERVER 2>/dev/null || true' EXIT
 for _ in $(seq 60); do curl -fsS -o /dev/null http://127.0.0.1:8455/latest/download/SHA256SUMS 2>/dev/null && break; sleep 1; done
@@ -42,10 +62,12 @@ fi
 healthy
 curl -fsS -X PUT -H 'Content-Type: application/json' -d '{"name":"Kept"}' "$API/profile" >/dev/null
 
-echo "== update from inside the app"
+echo "== update from inside the app, with a download that freezes the first time"
+touch "$TMP/site/freeze"
 curl -fsS -X POST "$API/update"
 for _ in $(seq 180); do sleep 1; grep -q "Done\." "$TEMPO_HOME/update.log" && break; done
 grep -q "Done\." "$TEMPO_HOME/update.log" || die "update"
+grep -q "Trying again" "$TEMPO_HOME/update.log" || die "the frozen download was not noticed"
 healthy
 curl -fsS "$API/profile" | grep -q Kept || die "data was lost"
 [[ ! -e "$TEMPO_HOME/app.old" ]] || die "the previous version was left behind"

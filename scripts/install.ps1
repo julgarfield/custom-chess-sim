@@ -28,6 +28,21 @@
     }
   }
 
+  function Get-Download([string]$url, [string]$to) {
+    # A connection can die without closing. Give up on one that delivers nothing for 20 seconds, and start over.
+    $ErrorActionPreference = 'Continue'  # Windows PowerShell treats curl's messages as errors
+    for ($i = 1; $i -le 3; $i++) {
+      & "$env:SystemRoot\System32\curl.exe" -fsSL --connect-timeout 15 --speed-limit 1000 --speed-time 20 -o $to $url
+      if ($LASTEXITCODE -eq 0) { return }
+      Write-Host 'The download was interrupted. Trying again...'
+      Start-Sleep -Seconds 2
+    }
+    # Last try the Windows way, which also knows the proxy settings of this computer
+    $ErrorActionPreference = 'Stop'
+    try { Invoke-WebRequest -UseBasicParsing $url -OutFile $to -TimeoutSec 60 }
+    catch { throw 'The download failed. Check your internet connection and try again.' }
+  }
+
   New-Item -ItemType Directory -Force -Path $work | Out-Null
   $lock = $null
   try {
@@ -36,8 +51,8 @@
     catch { throw 'Tempo is already being installed or updated. Wait for that to finish.' }
     $file = 'tempo-windows-x64.tar.gz'
     Write-Host 'Downloading Tempo...'
-    Invoke-WebRequest -UseBasicParsing "$releases/latest/download/$file" -OutFile (Join-Path $work $file)
-    Invoke-WebRequest -UseBasicParsing "$releases/latest/download/SHA256SUMS" -OutFile (Join-Path $work 'SHA256SUMS')
+    Get-Download "$releases/latest/download/$file" (Join-Path $work $file)
+    Get-Download "$releases/latest/download/SHA256SUMS" (Join-Path $work 'SHA256SUMS')
     $line = Get-Content (Join-Path $work 'SHA256SUMS') | Where-Object { $_ -match "\s\*?$([regex]::Escape($file))$" }
     $got = (Get-FileHash -Algorithm SHA256 (Join-Path $work $file)).Hash
     if (-not $line -or ($line -split '\s+')[0] -ne $got) { throw 'The download was damaged. Try again.' }

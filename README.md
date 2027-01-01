@@ -189,7 +189,7 @@ When run from source, it is `./data`. To move to another computer or make a back
 ## Publishing a new version
 
 1. Raise `__version__` in `backend/chesslab/__init__.py` and commit.
-2. Push a tag with the same number: `git tag v0.3.2 && git push origin main v0.3.2`.
+2. Push a tag with the same number: `git tag v0.3.3 && git push origin main v0.3.3`.
 
 GitHub then builds the engine and the site for Mac (Apple and Intel), Windows and Linux, runs the tests,
 installs and updates each one the way a user would, and publishes the release

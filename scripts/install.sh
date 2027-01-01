@@ -34,8 +34,8 @@ main() {
 
   local file="tempo-$platform.tar.gz"
   echo "Downloading Tempo..."
-  curl -fL --retry 3 --progress-bar -o "$WORK/$file" "$releases/latest/download/$file" || fail "The download failed. Check your internet connection and try again."
-  curl -fsSL --retry 3 -o "$WORK/SHA256SUMS" "$releases/latest/download/SHA256SUMS" || fail "The download failed. Check your internet connection and try again."
+  download "$releases/latest/download/$file" "$WORK/$file" || fail "The download failed. Check your internet connection and try again."
+  download "$releases/latest/download/SHA256SUMS" "$WORK/SHA256SUMS" || fail "The download failed. Check your internet connection and try again."
   local want got
   want="$(awk -v f="$file" '$2 == f || $2 == "*" f { print $1 }' "$WORK/SHA256SUMS")"
   if command -v shasum >/dev/null; then got="$(shasum -a 256 "$WORK/$file" | awk '{print $1}')"; else got="$(sha256sum "$WORK/$file" | awk '{print $1}')"; fi
@@ -76,6 +76,16 @@ main() {
 }
 
 fail() { echo; echo "$1" >&2; exit 1; }
+
+# A connection can die without closing. Give up on one that delivers nothing for 20 seconds, and start over.
+download() {
+  local try
+  for try in 1 2 3 4; do
+    curl -fL --connect-timeout 15 --speed-limit 1000 --speed-time 20 --progress-bar -o "$2" "$1" && return 0
+    if [[ $try != 4 ]]; then echo "The download was interrupted. Trying again..."; sleep 2; fi
+  done
+  return 1
+}
 
 mac_app() {
   local dir="${TEMPO_APPS_DIR:-$HOME/Applications}" version
